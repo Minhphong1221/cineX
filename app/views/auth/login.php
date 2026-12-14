@@ -21,6 +21,9 @@
 
         <form action="<?= BASE_URL ?>/auth/login" method="POST">
           <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+          <?php if (!empty($redirectTo)): ?>
+            <input type="hidden" name="redirect" value="<?= htmlspecialchars($redirectTo) ?>">
+          <?php endif; ?>
 
           <div class="form-group">
             <label for="loginEmail">Tài khoản, Email hoặc số điện thoại <span class="req">*</span></label>
