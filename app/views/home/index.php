@@ -1,0 +1,240 @@
+<?php require_once ROOT_PATH . '/app/views/layouts/header.php'; ?>
+
+<?php if (!$dbConnected): ?>
+  <div class="cinx-container" style="margin-top: 16px;">
+    <div class="alert-box" style="background: rgba(243, 234, 40, 0.12); border-color: rgba(243, 234, 40, 0.4); color: #fef08a;">
+      <i class="fa-solid fa-database"></i>
+      <strong>Chế độ xem trước giao diện:</strong> Chưa kết nối được MySQL database <code>CineX</code>. Hãy import file <code>database/cinx.sql</code> vào phpMyAdmin để kích hoạt đầy đủ Đăng ký / Đăng nhập.
+    </div>
+  </div>
+<?php endif; ?>
+
+<!-- 1. HERO BANNER SLIDER (Cinestar Style) -->
+<section class="hero-section">
+  <div class="cinx-container">
+    <div class="hero-outer">
+      <div class="hero-slider">
+        <?php
+          $heroSlides = $banners ?? [];
+          foreach ($heroSlides as $idx => $slide):
+            $imgRaw = $slide['image'] ?? '';
+            $imgSrc = str_starts_with($imgRaw, 'http') ? $imgRaw : BASE_URL . $imgRaw;
+            $linkHref = !empty($slide['link_url']) ? $slide['link_url'] : '#promotions';
+        ?>
+          <a href="<?= htmlspecialchars($linkHref) ?>" class="hero-slide <?= $idx === 0 ? 'active' : '' ?>">
+            <img src="<?= htmlspecialchars($imgSrc) ?>" alt="<?= htmlspecialchars($slide['title'] ?? '') ?>" class="hero-slide-img">
+          </a>
+        <?php endforeach; ?>
+      </div>
+
+      <button type="button" class="hero-arrow prev" id="heroPrev" aria-label="Slide trước">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+      <button type="button" class="hero-arrow next" id="heroNext" aria-label="Slide tiếp">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+
+      <div class="hero-dots">
+        <?php foreach ($heroSlides as $idx => $_): ?>
+          <button type="button" class="hero-dot <?= $idx === 0 ? 'active' : '' ?>" aria-label="Slide <?= $idx + 1 ?>"></button>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. QUICK BOOKING BAR (Đặt vé nhanh nền trắng chuẩn Cinestar) -->
+<section class="quick-booking-wrap" id="quick-booking">
+  <div class="cinx-container">
+    <form action="<?= BASE_URL ?>/home/index" method="GET" class="quick-booking-bar" id="quickBookingForm">
+      <div class="qb-label">ĐẶT VÉ NHANH</div>
+
+      <select class="qb-select" name="movie" id="qbMovie">
+        <option value="">1. Chọn Phim</option>
+        <?php foreach ($nowShowing as $m): ?>
+          <option value="<?= (int)$m['id'] ?>"><?= htmlspecialchars($m['title']) ?></option>
+        <?php endforeach; ?>
+      </select>
+
+      <select class="qb-select" name="date" id="qbDate">
+        <option value="">2. Chọn Ngày</option>
+        <?php
+          $qbDays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+          for ($d = 0; $d < 10; $d++):
+            $tsQb = strtotime('+' . $d . ' days');
+            $lbl = $d === 0 ? 'Hôm nay' : ($d === 1 ? 'Ngày mai' : $qbDays[(int)date('w', $tsQb)]);
+        ?>
+          <option value="<?= date('Y-m-d', $tsQb) ?>"><?= $lbl ?> (<?= date('d/m', $tsQb) ?>)</option>
+        <?php endfor; ?>
+      </select>
+
+      <select class="qb-select" name="showtime" id="qbShowtime">
+        <option value="">3. Chọn Suất</option>
+        <option value="10:15">10:15 - 2D Phụ đề</option>
+        <option value="14:55">14:55 - 2D Phụ đề</option>
+        <option value="18:30">18:30 - 2D Phụ đề</option>
+        <option value="21:15">21:15 - 2D Phụ đề</option>
+      </select>
+
+      <button type="button" class="btn-cinx-purple qb-submit" id="qbSubmitBtn" data-detail-base="<?= BASE_URL ?>/movie/detail/">ĐẶT NGAY</button>
+    </form>
+  </div>
+</section>
+
+<?php if ($isFiltering): ?>
+  <!-- KẾT QUẢ TÌM KIẾM -->
+  <section class="cinx-section">
+    <div class="cinx-container">
+      <div class="section-header">
+        <h2 class="section-title">KẾT QUẢ TÌM KIẾM (<?= count($searchResults) ?>)</h2>
+        <a href="<?= BASE_URL ?>/home/index" class="btn-cinx-outline btn-sm">XÓA TÌM KIẾM</a>
+      </div>
+      <?php if (empty($searchResults)): ?>
+        <p style="color: var(--text-muted);">Không tìm thấy bộ phim nào phù hợp với bộ lọc của bạn.</p>
+      <?php else: ?>
+        <div class="movie-grid">
+          <?php foreach ($searchResults as $movie): ?>
+            <?php include __DIR__ . '/_movie_card.php'; ?>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </div>
+  </section>
+<?php endif; ?>
+
+<!-- 4. PHIM ĐANG CHIẾU -->
+<section class="cinx-section" id="now-showing">
+  <div class="cinx-container">
+    <div class="section-header">
+      <h2 class="section-title">PHIM ĐANG CHIẾU</h2>
+    </div>
+
+    <div class="movie-carousel" data-carousel="now-showing">
+      <button type="button" class="carousel-arrow prev" aria-label="Trang trước">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+
+      <div class="movie-grid">
+        <?php foreach ($nowShowing as $movie): ?>
+          <?php include __DIR__ . '/_movie_card.php'; ?>
+        <?php endforeach; ?>
+      </div>
+
+      <button type="button" class="carousel-arrow next" aria-label="Trang tiếp">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+
+      <div class="carousel-dots"></div>
+      <div class="carousel-more-wrap">
+        <button type="button" class="btn-see-more">XEM THÊM</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 5. PHIM SẮP CHIẾU -->
+<section class="cinx-section" id="coming-soon">
+  <div class="cinx-container">
+    <div class="section-header">
+      <h2 class="section-title">PHIM SẮP CHIẾU</h2>
+    </div>
+
+    <div class="movie-carousel" data-carousel="coming-soon">
+      <button type="button" class="carousel-arrow prev" aria-label="Trang trước">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+
+      <div class="movie-grid">
+        <?php foreach ($comingSoon as $movie): ?>
+          <?php include __DIR__ . '/_movie_card.php'; ?>
+        <?php endforeach; ?>
+      </div>
+
+      <button type="button" class="carousel-arrow next" aria-label="Trang tiếp">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+
+      <div class="carousel-dots"></div>
+      <div class="carousel-more-wrap">
+        <button type="button" class="btn-see-more">XEM THÊM</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. KHUYẾN MÃI & ƯU ĐÃI (Carousel 3 banner Cinestar Style) -->
+<section class="cinx-section" id="promotions">
+  <div class="cinx-container">
+    <div class="section-header section-header-left">
+      <h2 class="section-title">KHUYẾN MÃI</h2>
+    </div>
+
+    <div class="promo-carousel" id="promoCarousel">
+      <button type="button" class="carousel-arrow prev" id="promoPrev" aria-label="Khuyến mãi trước">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+
+      <div class="promo-home-grid">
+        <?php foreach ($promotions as $promo): ?>
+          <a href="<?= BASE_URL ?>/promotion/index" class="promo-banner-card">
+            <?php if (!empty($promo['image'])): ?>
+              <img src="<?= htmlspecialchars($promo['image']) ?>" alt="<?= htmlspecialchars($promo['title']) ?>" loading="lazy">
+            <?php else: ?>
+              <div class="promo-banner-fallback">
+                <span class="promo-code">MÃ: <?= htmlspecialchars($promo['code'] ?? 'CINEX') ?></span>
+                <h3><?= htmlspecialchars($promo['title']) ?></h3>
+                <p><?= htmlspecialchars($promo['description'] ?? '') ?></p>
+              </div>
+            <?php endif; ?>
+          </a>
+        <?php endforeach; ?>
+      </div>
+
+      <button type="button" class="carousel-arrow next" id="promoNext" aria-label="Khuyến mãi tiếp">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+
+      <div class="carousel-dots" id="promoDots"></div>
+      <div class="carousel-more-wrap">
+        <a href="<?= BASE_URL ?>/promotion/index" class="btn-cinx-yellow promo-all-btn">TẤT CẢ ƯU ĐÃI</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. CHƯƠNG TRÌNH THÀNH VIÊN C-FRIEND / C-VIP -->
+<section class="cinx-section" id="membership">
+  <div class="cinx-container">
+    <div class="membership-banner">
+      <div class="membership-info">
+        <h2>CHƯƠNG TRÌNH THÀNH VIÊN CINEX</h2>
+        <p>Đăng ký tài khoản thành viên C-Friend ngay hôm nay để tích điểm đổi vé miễn phí, nhận quà sinh nhật và giảm giá bắp nước lên đến 15%.</p>
+        <div class="tier-pills">
+          <span class="tier-pill"><i class="fa-solid fa-star" style="color: var(--cinx-yellow);"></i> C-Friend: Giảm 5%</span>
+          <span class="tier-pill"><i class="fa-solid fa-crown" style="color: var(--cinx-yellow);"></i> C-VIP: Giảm 10%</span>
+          <span class="tier-pill"><i class="fa-solid fa-gem" style="color: #60a5fa;"></i> C-Diamond: Giảm 15%</span>
+        </div>
+      </div>
+      <div>
+        <?php if (empty($_SESSION['user'])): ?>
+          <a href="<?= BASE_URL ?>/auth/register" class="btn-cinx-yellow">ĐĂNG KÝ NGAY</a>
+        <?php else: ?>
+          <a href="<?= BASE_URL ?>/auth/profile" class="btn-cinx-yellow">XEM HẠNG CỦA TÔI</a>
+        <?php endif; ?>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- POPUP SỰ KIỆN KHI VÀO WEB -->
+<div class="cinx-modal promo-popup-modal open" id="welcomePopup" aria-modal="true" role="dialog">
+  <div class="modal-backdrop" id="welcomePopupBackdrop"></div>
+  <div class="promo-popup-box">
+    <button type="button" class="promo-popup-close" id="welcomePopupClose" aria-label="Đóng thông báo">&times;</button>
+    <a href="#promotions" onclick="closeWelcomePopup()">
+      <img src="<?= BASE_URL ?>/public/images/popup-event.jpg" alt="Sự kiện Hành trình 12 năm CineX Quốc Thanh" class="promo-popup-img">
+    </a>
+  </div>
+</div>
+
+<?php require_once ROOT_PATH . '/app/views/layouts/footer.php'; ?>
