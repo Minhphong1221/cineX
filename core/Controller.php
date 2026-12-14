@@ -68,10 +68,13 @@ class Controller
         return !empty($_SESSION['user']);
     }
 
-    protected function requireLogin(): void
+    protected function requireLogin(string $message = 'Vui lòng đăng nhập để tiếp tục.', ?string $redirectAfterLogin = null): void
     {
         if (!$this->isLoggedIn()) {
-            $this->setFlash('warning', 'Vui lòng đăng nhập để tiếp tục.');
+            if ($redirectAfterLogin !== null && $redirectAfterLogin !== '') {
+                $_SESSION['redirect_after_login'] = $redirectAfterLogin;
+            }
+            $this->setFlash('warning', $message);
             $this->redirect('auth/login');
         }
     }

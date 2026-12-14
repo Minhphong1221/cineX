@@ -163,6 +163,13 @@
         <input type="hidden" name="showtime_id" id="bfShowtimeId" value="">
         <input type="hidden" name="selected_seats" id="bfSelectedSeats" value="">
 
+        <?php if (empty($_SESSION['user'])): ?>
+          <div class="alert-box" style="margin-bottom: 24px; background: rgba(243, 234, 40, 0.12); border: 1px solid rgba(243, 234, 40, 0.45); color: #fef08a; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <span><i class="fa-solid fa-circle-info"></i> Vui lòng <strong>đăng nhập</strong> tài khoản CineX để tiến hành đặt vé và thanh toán.</span>
+            <a href="<?= BASE_URL ?>/auth/login?redirect=<?= urlencode('movie/detail/' . (int)$movie['id']) ?>" class="btn-cinx-yellow btn-sm">ĐĂNG NHẬP NGAY</a>
+          </div>
+        <?php endif; ?>
+
         <!-- BƯỚC 2: CHỌN LOẠI VÉ -->
         <div class="booking-step-block" id="stepTicketTypes">
           <h2 class="booking-step-title">CHỌN LOẠI VÉ</h2>

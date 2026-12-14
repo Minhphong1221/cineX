@@ -12,6 +12,10 @@ class AuthController extends Controller
 
         $errors = [];
         $email = '';
+        $redirectTo = trim((string)($_POST['redirect'] ?? ($_GET['redirect'] ?? ($_SESSION['redirect_after_login'] ?? ''))));
+        if ($redirectTo !== '' && (!preg_match('/^[a-zA-Z0-9_\/-]+$/', $redirectTo) || str_starts_with($redirectTo, 'auth/'))) {
+            $redirectTo = '';
+        }
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$this->verifyCsrf($_POST['csrf_token'] ?? null)) {
@@ -50,7 +54,11 @@ class AuthController extends Controller
                                 'total_spending'   => (float)($user['total_spending'] ?? 0),
                             ];
 
+                            unset($_SESSION['redirect_after_login']);
                             $this->setFlash('success', 'Đăng nhập thành công! Chào mừng ' . $user['full_name'] . ' quay lại CineX.');
+                            if ($redirectTo !== '') {
+                                $this->redirect($redirectTo);
+                            }
                             if ($user['role'] === 'admin') {
                                 $this->redirect('admin/index');
                             }
@@ -62,11 +70,12 @@ class AuthController extends Controller
         }
 
         $this->view('auth/login', [
-            'pageTitle' => 'Đăng nhập - CineX Cinema',
-            'errors'    => $errors,
-            'email'     => $email,
-            'csrfToken' => $this->csrfToken(),
-            'flash'     => $this->getFlash(),
+            'pageTitle'  => 'Đăng nhập - CineX Cinema',
+            'errors'     => $errors,
+            'email'      => $email,
+            'redirectTo' => $redirectTo,
+            'csrfToken'  => $this->csrfToken(),
+            'flash'      => $this->getFlash(),
         ]);
     }
 

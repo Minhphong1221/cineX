@@ -69,6 +69,13 @@ class BookingController extends Controller
 
     public function checkout(): void
     {
+        $redirectPath = null;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $movieIdBack = (int)($_POST['movie_id'] ?? 0);
+            $redirectPath = $movieIdBack > 0 ? ('movie/detail/' . $movieIdBack) : 'home/index';
+        }
+        $this->requireLogin('Vui lòng đăng nhập để đặt vé.', $redirectPath);
+
         $db = Database::getConnection();
         if (!$db) {
             $this->setFlash('warning', 'Chưa kết nối được cơ sở dữ liệu.');
@@ -264,6 +271,11 @@ class BookingController extends Controller
     public function applyPromo(): void
     {
         header('Content-Type: application/json; charset=utf-8');
+        if (!$this->isLoggedIn()) {
+            http_response_code(401);
+            echo json_encode(['valid' => false, 'message' => 'Vui lòng đăng nhập để áp dụng mã giảm giá.']);
+            exit;
+        }
         $code = strtoupper(trim($_GET['code'] ?? ''));
         $db = Database::getConnection();
         if (!$db || $code === '') {
@@ -299,6 +311,8 @@ class BookingController extends Controller
 
     public function confirm(): void
     {
+        $this->requireLogin('Vui lòng đăng nhập để thanh toán và đặt vé.');
+
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$this->verifyCsrf($_POST['csrf_token'] ?? null)) {
             $this->setFlash('warning', 'Yêu cầu thanh toán không hợp lệ.');
             $this->redirect('home/index');
@@ -375,8 +389,11 @@ class BookingController extends Controller
             }
         }
 
-        $userId = !empty($_SESSION['user']['id']) ? (int)$_SESSION['user']['id'] : null;
-        if ($discountAmount <= 0 && $userId) {
+        $userId = (int)($_SESSION['user']['id'] ?? 0);
+        if ($userId <= 0) {
+            $this->requireLogin('Vui lòng đăng nhập để thanh toán và đặt vé.');
+        }
+        if ($discountAmount <= 0) {
             $tierPct = (int)($_SESSION['user']['discount_percent'] ?? 0);
             if ($tierPct > 0) {
                 $discountAmount = round($subtotal * ($tierPct / 100));
@@ -487,6 +504,8 @@ class BookingController extends Controller
 
     public function success(): void
     {
+        $this->requireLogin('Vui lòng đăng nhập để xem thông tin vé.');
+
         if (empty($_SESSION['last_booking_success'])) {
             $this->redirect('home/index');
         }
