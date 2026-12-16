@@ -52,6 +52,10 @@
           <i class="fa-solid fa-burger"></i>
           <span>Quản lý Bắp nước</span>
         </a>
+        <a href="<?= BASE_URL ?>/admin/index#membership-panel" class="admin-nav-item">
+          <i class="fa-solid fa-id-card"></i>
+          <span>Quản lý Vé thành viên</span>
+        </a>
         <a href="<?= BASE_URL ?>/admin/index#banners-panel" class="admin-nav-item">
           <i class="fa-solid fa-images"></i>
           <span>Quản lý Banner</span>

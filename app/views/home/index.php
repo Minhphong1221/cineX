@@ -202,25 +202,33 @@
   </div>
 </section>
 
-<!-- 7. CHƯƠNG TRÌNH THÀNH VIÊN C-FRIEND / C-VIP -->
+<!-- 7. CHƯƠNG TRÌNH THÀNH VIÊN C'FRIEND / C'VIP -->
 <section class="cinx-section" id="membership">
   <div class="cinx-container">
-    <div class="membership-banner">
-      <div class="membership-info">
-        <h2>CHƯƠNG TRÌNH THÀNH VIÊN CINEX</h2>
-        <p>Đăng ký tài khoản thành viên C-Friend ngay hôm nay để tích điểm đổi vé miễn phí, nhận quà sinh nhật và giảm giá bắp nước lên đến 15%.</p>
-        <div class="tier-pills">
-          <span class="tier-pill"><i class="fa-solid fa-star" style="color: var(--cinx-yellow);"></i> C-Friend: Giảm 5%</span>
-          <span class="tier-pill"><i class="fa-solid fa-crown" style="color: var(--cinx-yellow);"></i> C-VIP: Giảm 10%</span>
-          <span class="tier-pill"><i class="fa-solid fa-gem" style="color: #60a5fa;"></i> C-Diamond: Giảm 15%</span>
+    <div class="section-header">
+      <h2 class="section-title">CHƯƠNG TRÌNH THÀNH VIÊN</h2>
+    </div>
+    <div class="home-member-grid">
+      <div class="home-member-card">
+        <a href="<?= BASE_URL ?>/membership/index" class="hm-img-wrap">
+          <img src="<?= BASE_URL ?>/public/images/membership/cfriend.jpg" alt="Thành viên C'Friend" loading="lazy">
+        </a>
+        <div class="hm-body">
+          <h3>THÀNH VIÊN C'FRIEND</h3>
+          <p>Thẻ C'Friend mang đến nhiều ưu đãi hấp dẫn: giá vé thành viên 45.000đ, giảm 10% bắp nước và quà sinh nhật miễn phí.</p>
+          <a href="<?= BASE_URL ?>/membership/index" class="btn-cinx-yellow btn-sm">TÌM HIỂU NGAY</a>
         </div>
       </div>
-      <div>
-        <?php if (empty($_SESSION['user'])): ?>
-          <a href="<?= BASE_URL ?>/auth/register" class="btn-cinx-yellow">ĐĂNG KÝ NGAY</a>
-        <?php else: ?>
-          <a href="<?= BASE_URL ?>/auth/profile" class="btn-cinx-yellow">XEM HẠNG CỦA TÔI</a>
-        <?php endif; ?>
+
+      <div class="home-member-card">
+        <a href="<?= BASE_URL ?>/membership/index" class="hm-img-wrap">
+          <img src="<?= BASE_URL ?>/public/images/membership/cvip.jpg" alt="Thành viên C'VIP" loading="lazy">
+        </a>
+        <div class="hm-body">
+          <h3>THÀNH VIÊN C'VIP</h3>
+          <p>Thẻ VIP CineX dành riêng cho bạn những đặc quyền thượng lưu: giảm 15% bắp nước, 02 vé + 01 combo sinh nhật &amp; vé dự lễ ra mắt phim.</p>
+          <a href="<?= BASE_URL ?>/membership/index" class="btn-cinx-yellow btn-sm">TÌM HIỂU NGAY</a>
+        </div>
       </div>
     </div>
   </div>
