@@ -139,6 +139,18 @@ class AdminController extends Controller
                  FROM products ORDER BY Category ASC, Product_ID DESC"
             )->fetchAll();
             $banners = $db->query("SELECT * FROM banners ORDER BY sort_order ASC, id DESC")->fetchAll();
+            try {
+                $membershipCards = $db->query(
+                    "SELECT Card_ID AS id, Tier_code AS tier_code, Name AS name, Subtitle AS subtitle,
+                            Ticket_price AS ticket_price, Food_discount AS food_discount,
+                            Ticket_discount AS ticket_discount, Min_points AS min_points,
+                            Condition_text AS condition_text, Benefits AS benefits,
+                            Card_image AS card_image, Status AS status, Sort_order AS sort_order
+                     FROM membership_cards ORDER BY Sort_order ASC, Card_ID ASC"
+                )->fetchAll();
+            } catch (Throwable $e) {
+                $membershipCards = [];
+            }
         }
 
         $stats = [
@@ -157,6 +169,7 @@ class AdminController extends Controller
             'revenueByMovie'  => $revenueByMovie,
             'recentBookings'  => $recentBookings,
             'foodDrinks'      => $foodDrinks,
+            'membershipCards' => $membershipCards ?? [],
             'banners'         => $banners,
             'rooms'           => $rooms,
             'fromDate'        => $fromDate,
@@ -1226,5 +1239,207 @@ class AdminController extends Controller
             }
         }
         $this->redirect('admin/index#products-panel');
+    }
+
+    // ==================== QUẢN LÝ VÉ THÀNH VIÊN (MEMBERSHIP) ====================
+    private function handleMembershipImageUpload(?string $currentImage): ?string
+    {
+        if (empty($_FILES['card_image']) || $_FILES['card_image']['error'] === UPLOAD_ERR_NO_FILE) {
+            return $currentImage;
+        }
+        if ($_FILES['card_image']['error'] === UPLOAD_ERR_OK && $_FILES['card_image']['size'] <= 5 * 1024 * 1024) {
+            $ext = strtolower(pathinfo($_FILES['card_image']['name'], PATHINFO_EXTENSION));
+            $mime = mime_content_type($_FILES['card_image']['tmp_name']);
+            if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) && in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
+                $dir = ROOT_PATH . '/public/images/membership';
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0775, true);
+                }
+                $fileName = 'member_' . uniqid('', true) . '.' . $ext;
+                if (move_uploaded_file($_FILES['card_image']['tmp_name'], $dir . '/' . $fileName)) {
+                    return BASE_URL . '/public/images/membership/' . $fileName;
+                }
+            }
+        }
+        return $currentImage;
+    }
+
+    public function addMembership(): void
+    {
+        $this->requireAdmin();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$this->verifyCsrf($_POST['csrf_token'] ?? null)) {
+            $this->setFlash('warning', 'Yêu cầu không hợp lệ.');
+            $this->redirect('admin/index#membership-panel');
+        }
+        $db = Database::getConnection();
+        if (!$db) {
+            $this->setFlash('warning', 'Chưa kết nối được cơ sở dữ liệu.');
+            $this->redirect('admin/index#membership-panel');
+        }
+
+        $tierCode = strtoupper(trim($_POST['tier_code'] ?? ''));
+        $name = trim($_POST['name'] ?? '');
+        $subtitle = trim($_POST['subtitle'] ?? '');
+        $ticketPrice = (float)($_POST['ticket_price'] ?? 45000);
+        $foodDiscount = (int)($_POST['food_discount'] ?? 10);
+        $ticketDiscount = (int)($_POST['ticket_discount'] ?? 5);
+        $minPoints = max(0, (int)($_POST['min_points'] ?? 0));
+        $conditionText = trim($_POST['condition_text'] ?? '');
+        $benefits = trim($_POST['benefits'] ?? '');
+        $sortOrder = max(1, (int)($_POST['sort_order'] ?? 1));
+
+        if (!preg_match('/^[A-Z0-9_-]{2,30}$/', $tierCode)) {
+            $this->setFlash('warning', 'Mã hạng thẻ chỉ gồm chữ in hoa, số (2-30 ký tự, VD: CFRIEND, CVIP).');
+            $this->redirect('admin/index#membership-panel');
+        }
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+            $this->setFlash('warning', 'Tên hạng vé thành viên phải từ 2 đến 120 ký tự.');
+            $this->redirect('admin/index#membership-panel');
+        }
+        if ($ticketPrice < 1000 || $ticketPrice > 5000000) {
+            $this->setFlash('warning', 'Giá vé thành viên phải từ 1.000đ đến 5.000.000đ.');
+            $this->redirect('admin/index#membership-panel');
+        }
+        if ($foodDiscount < 0 || $foodDiscount > 100 || $ticketDiscount < 0 || $ticketDiscount > 100) {
+            $this->setFlash('warning', 'Mức giảm giá phải từ 0% đến 100%.');
+            $this->redirect('admin/index#membership-panel');
+        }
+
+        $image = $this->handleMembershipImageUpload(null);
+        try {
+            $stmt = $db->prepare(
+                "INSERT INTO membership_cards (Tier_code, Name, Subtitle, Ticket_price, Food_discount, Ticket_discount, Min_points, Condition_text, Benefits, Card_image, Status, Sort_order)
+                 VALUES (:code, :name, :subtitle, :price, :fdisc, :tdisc, :points, :cond, :ben, :img, 1, :ord)"
+            );
+            $stmt->execute([
+                'code'     => $tierCode,
+                'name'     => $name,
+                'subtitle' => $subtitle !== '' ? $subtitle : null,
+                'price'    => $ticketPrice,
+                'fdisc'    => $foodDiscount,
+                'tdisc'    => $ticketDiscount,
+                'points'   => $minPoints,
+                'cond'     => $conditionText !== '' ? $conditionText : null,
+                'ben'      => $benefits !== '' ? $benefits : null,
+                'img'      => $image,
+                'ord'      => $sortOrder,
+            ]);
+            $this->setFlash('success', 'Đã thêm gói vé thành viên "' . $name . '"!');
+        } catch (PDOException $e) {
+            $this->setFlash('warning', 'Mã hạng thẻ "' . $tierCode . '" đã tồn tại.');
+        }
+        $this->redirect('admin/index#membership-panel');
+    }
+
+    public function editMembership(string $id = '0'): void
+    {
+        $this->requireAdmin();
+        $cardId = (int)$id;
+        $db = Database::getConnection();
+        if (!$db || $cardId <= 0) {
+            $this->setFlash('warning', 'Không tìm thấy gói vé thành viên.');
+            $this->redirect('admin/index#membership-panel');
+        }
+
+        $stmt = $db->prepare(
+            "SELECT Card_ID AS id, Tier_code AS tier_code, Name AS name, Subtitle AS subtitle,
+                    Ticket_price AS ticket_price, Food_discount AS food_discount,
+                    Ticket_discount AS ticket_discount, Min_points AS min_points,
+                    Condition_text AS condition_text, Benefits AS benefits,
+                    Card_image AS card_image, Status AS status, Sort_order AS sort_order
+             FROM membership_cards WHERE Card_ID = ? LIMIT 1"
+        );
+        $stmt->execute([$cardId]);
+        $card = $stmt->fetch();
+        if (!$card) {
+            $this->setFlash('warning', 'Gói vé thành viên không tồn tại.');
+            $this->redirect('admin/index#membership-panel');
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!$this->verifyCsrf($_POST['csrf_token'] ?? null)) {
+                $this->setFlash('warning', 'Phiên làm việc không hợp lệ (CSRF).');
+                $this->redirect('admin/editMembership/' . $cardId);
+            }
+
+            $tierCode = strtoupper(trim($_POST['tier_code'] ?? ''));
+            $name = trim($_POST['name'] ?? '');
+            $subtitle = trim($_POST['subtitle'] ?? '');
+            $ticketPrice = (float)($_POST['ticket_price'] ?? 45000);
+            $foodDiscount = (int)($_POST['food_discount'] ?? 10);
+            $ticketDiscount = (int)($_POST['ticket_discount'] ?? 5);
+            $minPoints = max(0, (int)($_POST['min_points'] ?? 0));
+            $conditionText = trim($_POST['condition_text'] ?? '');
+            $benefits = trim($_POST['benefits'] ?? '');
+            $status = (int)($_POST['status'] ?? 1) === 1 ? 1 : 0;
+            $sortOrder = max(1, (int)($_POST['sort_order'] ?? 1));
+
+            if (!preg_match('/^[A-Z0-9_-]{2,30}$/', $tierCode) || mb_strlen($name) < 2 || $ticketPrice < 1000) {
+                $this->setFlash('warning', 'Thông tin gói vé thành viên không hợp lệ.');
+                $this->redirect('admin/editMembership/' . $cardId);
+            }
+
+            $image = $this->handleMembershipImageUpload($card['card_image'] ?? null);
+            try {
+                $upd = $db->prepare(
+                    "UPDATE membership_cards
+                     SET Tier_code = :code, Name = :name, Subtitle = :subtitle, Ticket_price = :price,
+                         Food_discount = :fdisc, Ticket_discount = :tdisc, Min_points = :points,
+                         Condition_text = :cond, Benefits = :ben, Card_image = :img, Status = :status, Sort_order = :ord
+                     WHERE Card_ID = :id"
+                );
+                $upd->execute([
+                    'code'     => $tierCode,
+                    'name'     => $name,
+                    'subtitle' => $subtitle !== '' ? $subtitle : null,
+                    'price'    => $ticketPrice,
+                    'fdisc'    => max(0, min(100, $foodDiscount)),
+                    'tdisc'    => max(0, min(100, $ticketDiscount)),
+                    'points'   => $minPoints,
+                    'cond'     => $conditionText !== '' ? $conditionText : null,
+                    'ben'      => $benefits !== '' ? $benefits : null,
+                    'img'      => $image,
+                    'status'   => $status,
+                    'ord'      => $sortOrder,
+                    'id'       => $cardId,
+                ]);
+                $this->setFlash('success', 'Đã cập nhật gói vé thành viên "' . $name . '"!');
+                $this->redirect('admin/index#membership-panel');
+            } catch (PDOException $e) {
+                $this->setFlash('warning', 'Mã hạng thẻ "' . $tierCode . '" đã tồn tại.');
+                $this->redirect('admin/editMembership/' . $cardId);
+            }
+        }
+
+        $this->view('admin/edit_membership', [
+            'pageTitle' => 'Chỉnh sửa vé thành viên - CineX Admin',
+            'card'      => $card,
+            'csrfToken' => $this->csrfToken(),
+            'flash'     => $this->getFlash(),
+        ]);
+    }
+
+    public function toggleMembershipStatus(string $id = '0'): void
+    {
+        $this->requireAdmin();
+        $cardId = (int)$id;
+        $db = Database::getConnection();
+        if ($db && $cardId > 0) {
+            $db->prepare("UPDATE membership_cards SET Status = IF(Status = 1, 0, 1) WHERE Card_ID = ?")->execute([$cardId]);
+            $this->setFlash('success', 'Đã đổi trạng thái gói vé thành viên #' . $cardId . '.');
+        }
+        $this->redirect('admin/index#membership-panel');
+    }
+
+    public function deleteMembership(string $id = '0'): void
+    {
+        $this->requireAdmin();
+        $cardId = (int)$id;
+        $db = Database::getConnection();
+        if ($db && $cardId > 0) {
+            $db->prepare("DELETE FROM membership_cards WHERE Card_ID = ?")->execute([$cardId]);
+            $this->setFlash('success', 'Đã xóa gói vé thành viên #' . $cardId . '.');
+        }
+        $this->redirect('admin/index#membership-panel');
     }
 }

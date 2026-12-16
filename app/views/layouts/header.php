@@ -108,8 +108,8 @@
 
         <ul class="nav-links nav-right">
           <li><a href="<?= BASE_URL ?>/promotion/index">Khuyến mãi</a></li>
-          <li><a href="<?= BASE_URL ?>/home/index#membership">Tổ chức sự kiện</a></li>
-          <li><a href="<?= BASE_URL ?>/home/index#coming-soon">Dịch vụ giải trí khác</a></li>
+          <li><a href="<?= BASE_URL ?>/membership/index">Thành viên</a></li>
+          <li><a href="<?= BASE_URL ?>/home/index#coming-soon">Phim sắp chiếu</a></li>
           <li><a href="<?= BASE_URL ?>/home/index#footer">Giới thiệu</a></li>
         </ul>
       </div>

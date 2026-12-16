@@ -803,6 +803,140 @@
       <?php endforeach; ?>
     </div>
 
+    <!-- QUẢN LÝ VÉ THÀNH VIÊN (MEMBERSHIP) -->
+    <div class="admin-panel" id="membership-panel">
+      <div class="admin-panel-head admin-head-flex">
+        <h2><i class="fa-solid fa-id-card"></i> QUẢN LÝ VÉ THÀNH VIÊN (<?= count($membershipCards ?? []) ?>)</h2>
+        <a href="<?= BASE_URL ?>/membership/index" class="btn-cinx-outline btn-sm" target="_blank">
+          <i class="fa-solid fa-eye"></i> Xem trang Thành viên
+        </a>
+      </div>
+
+      <form action="<?= BASE_URL ?>/admin/addMembership" method="POST" enctype="multipart/form-data" class="admin-form-grid" style="margin-bottom: 24px;">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+
+        <div class="form-group">
+          <label for="mcCode">Mã hạng thẻ *</label>
+          <input type="text" id="mcCode" name="tier_code" class="form-control" placeholder="VD: CFRIEND, CVIP, CDIAMOND" required>
+        </div>
+
+        <div class="form-group span-2">
+          <label for="mcName">Tên hạng vé thành viên *</label>
+          <input type="text" id="mcName" name="name" class="form-control" placeholder="VD: THÀNH VIÊN C'FRIEND" required>
+        </div>
+
+        <div class="form-group">
+          <label for="mcPrice">Giá vé thành viên (VNĐ) *</label>
+          <input type="number" id="mcPrice" name="ticket_price" class="form-control" value="45000" min="1000" step="1000" required>
+        </div>
+
+        <div class="form-group">
+          <label for="mcFoodDisc">Giảm bắp nước (%)</label>
+          <input type="number" id="mcFoodDisc" name="food_discount" class="form-control" value="10" min="0" max="100">
+        </div>
+
+        <div class="form-group">
+          <label for="mcTickDisc">Ưu đãi giảm vé (%)</label>
+          <input type="number" id="mcTickDisc" name="ticket_discount" class="form-control" value="5" min="0" max="100">
+        </div>
+
+        <div class="form-group">
+          <label for="mcPoints">Điểm tích lũy yêu cầu</label>
+          <input type="number" id="mcPoints" name="min_points" class="form-control" value="0" min="0">
+        </div>
+
+        <div class="form-group">
+          <label for="mcOrder">Thứ tự hiển thị</label>
+          <input type="number" id="mcOrder" name="sort_order" class="form-control" value="<?= count($membershipCards ?? []) + 1 ?>" min="1">
+        </div>
+
+        <div class="form-group span-2">
+          <label for="mcSub">Mô tả ngắn</label>
+          <input type="text" id="mcSub" name="subtitle" class="form-control" placeholder="VD: Dành cho thành viên mới CineX">
+        </div>
+
+        <div class="form-group span-2">
+          <label for="mcImg">Ảnh thẻ thành viên (tùy chọn - JPG, PNG, WEBP)</label>
+          <input type="file" id="mcImg" name="card_image" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
+        </div>
+
+        <div class="form-group span-2">
+          <label for="mcCond">Cách thức đăng ký / Điều kiện nâng hạng</label>
+          <textarea id="mcCond" name="condition_text" rows="3" class="form-control" placeholder="VD: Được cấp lần đầu khi mua 02 vé xem phim bất kỳ..."></textarea>
+        </div>
+
+        <div class="form-group span-2">
+          <label for="mcBen">Quyền lợi thành viên (mỗi dòng 1 ý)</label>
+          <textarea id="mcBen" name="benefits" rows="3" class="form-control" placeholder="Hưởng giá vé thành viên 45.000đ&#10;Giảm 10% bắp nước&#10;Tặng vé sinh nhật 2D"></textarea>
+        </div>
+
+        <div class="span-4" style="display:flex; justify-content:flex-end;">
+          <button type="submit" class="btn-cinx-yellow"><i class="fa-solid fa-plus"></i> THÊM GÓI THÀNH VIÊN</button>
+        </div>
+      </form>
+
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Ảnh thẻ</th>
+              <th>Mã</th>
+              <th>Tên hạng thành viên</th>
+              <th>Giá vé TV</th>
+              <th>Giảm bắp nước</th>
+              <th>Điểm yêu cầu</th>
+              <th>Trạng thái</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach (($membershipCards ?? []) as $mc): ?>
+              <?php
+                $mcImg = !empty($mc['card_image'])
+                  ? (str_starts_with($mc['card_image'], 'http') ? $mc['card_image'] : BASE_URL . $mc['card_image'])
+                  : '';
+              ?>
+              <tr>
+                <td>
+                  <?php if ($mcImg !== ''): ?>
+                    <img src="<?= htmlspecialchars($mcImg) ?>" alt="" class="admin-thumb" style="width:96px; height:42px; object-fit:cover;">
+                  <?php else: ?>
+                    <span style="color:var(--text-muted); font-size:0.75rem;">Mặc định</span>
+                  <?php endif; ?>
+                </td>
+                <td><span class="badge-tier"><?= htmlspecialchars($mc['tier_code']) ?></span></td>
+                <td>
+                  <strong><?= htmlspecialchars($mc['name']) ?></strong>
+                  <?php if (!empty($mc['subtitle'])): ?>
+                    <div style="font-size:0.76rem; color:var(--text-muted);"><?= htmlspecialchars($mc['subtitle']) ?></div>
+                  <?php endif; ?>
+                </td>
+                <td><strong style="color:var(--cinx-yellow);"><?= number_format((float)$mc['ticket_price'], 0, ',', '.') ?>đ</strong></td>
+                <td><strong>-<?= (int)$mc['food_discount'] ?>%</strong></td>
+                <td><?= number_format((int)$mc['min_points'], 0, ',', '.') ?> điểm</td>
+                <td>
+                  <span class="status-pill <?= ((int)($mc['status'] ?? 1) === 1) ? 'active' : 'banned' ?>">
+                    <?= ((int)($mc['status'] ?? 1) === 1) ? 'Đang áp dụng' : 'Tạm ẩn' ?>
+                  </span>
+                </td>
+                <td class="admin-actions-cell">
+                  <a href="<?= BASE_URL ?>/admin/editMembership/<?= (int)$mc['id'] ?>" class="btn-table">
+                    <i class="fa-solid fa-pen-to-square"></i> Sửa
+                  </a>
+                  <a href="<?= BASE_URL ?>/admin/toggleMembershipStatus/<?= (int)$mc['id'] ?>" class="btn-table">
+                    <?= ((int)($mc['status'] ?? 1) === 1) ? 'Ẩn' : 'Hiện' ?>
+                  </a>
+                  <a href="<?= BASE_URL ?>/admin/deleteMembership/<?= (int)$mc['id'] ?>" class="btn-table danger" onclick="return confirm('Xóa gói vé thành viên này?');">
+                    <i class="fa-solid fa-trash"></i>
+                  </a>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <!-- QUẢN LÝ BANNER SLIDER -->
     <div class="admin-panel" id="banners-panel">
       <div class="admin-panel-head admin-head-flex">
