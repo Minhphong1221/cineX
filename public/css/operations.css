@@ -1,0 +1,31 @@
+/* Admin modules, scoped to operations pages. */
+.ops-page {display:grid;gap:20px;min-width:0;color:#eef2ff}
+.ops-panel {background:#19223b;border:1px solid #38445d;border-radius:13px;padding:20px;min-width:0}
+.ops-panel h2 {font:700 1.25rem/1.3 Arial,sans-serif;color:#f3ea28;margin:0 0 14px}
+.ops-panel h3 {font:700 1rem/1.4 Arial,sans-serif;margin:20px 0 10px}
+.ops-form {display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0 16px}
+.ops-form label {display:grid;gap:5px;flex:1 1 180px;font-size:.85rem;min-width:0;color:#cdd6ea}
+.ops-form input,.ops-form select,.ops-inline input,.ops-inline select {width:100%;min-width:0;border:1px solid #495674;background:#10192d;border-radius:6px;padding:9px 10px;color:#f8fafc;font:14px Arial,sans-serif}
+.ops-form select[multiple] {min-height:95px}
+.ops-form button,.ops-inline button {white-space:nowrap}
+.ops-inline {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ops-inline input,.ops-inline select {width:auto;max-width:160px;min-width:52px}
+.ops-scroll {overflow:auto;max-width:100%;margin-top:12px;border:1px solid #38445d;border-radius:8px}
+.ops-scroll table {border-collapse:collapse;width:100%;min-width:620px;font-size:14px}
+.ops-scroll th {background:#252e49;color:#dae2f5;text-align:left;white-space:nowrap}
+.ops-scroll th,.ops-scroll td {padding:11px 12px;border-bottom:1px solid #35405b;vertical-align:top;overflow-wrap:anywhere}
+.ops-scroll small {display:block;color:#a8b6d2;margin-top:5px}
+.ops-status {display:inline-block;color:#f0e8ff;border:1px solid #7b5dba;background:#392955;padding:3px 8px;border-radius:6px;font-size:12px;white-space:nowrap}
+.ops-note {font-size:.85rem;color:#bac5d9;margin:8px 0;line-height:1.5}
+.ops-notice {background:#30244d;border-left:4px solid #f3ea28;padding:12px 15px;margin:10px 0}
+.ops-action {margin:8px 0}
+.ops-danger {color:#fecaca;background:#541f2d;border:1px solid #a74354;border-radius:6px;padding:8px 14px;cursor:pointer;font-weight:700}
+.ops-facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.ops-facts div {padding:12px;background:#10192d;border-radius:8px;color:#a8b6d2;font-size:.85rem}
+.ops-facts strong {display:block;color:#fff;font-size:1rem;margin-top:5px;overflow-wrap:anywhere}
+.ops-logout {width:100%;background:transparent;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
+@media(max-width:640px){.ops-panel{padding:13px}.ops-form>*{flex:1 1 100%}.ops-form button{width:100%}.ops-facts{grid-template-columns:1fr}.ops-scroll{max-width:100%;overflow-x:auto}}
+#checkinSelection { display:block; width:100%; }
+#checkinSelection input[type="checkbox"] { width:18px;height:18px;min-width:18px;accent-color:#f3ea28; }
+#checkinSelection input[type="checkbox"]:disabled { opacity:.42; }
+#useSelectedTickets:disabled { opacity:.5; cursor:not-allowed; }
