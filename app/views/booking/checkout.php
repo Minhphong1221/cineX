@@ -5,10 +5,10 @@
   $userInfo = $_SESSION['user'] ?? [];
   $tierDiscountPct = (int)($userInfo['discount_percent'] ?? 0);
   $subtotalAmt = (float)($pending['total_amount'] ?? 0);
-  $initialDiscount = round($subtotalAmt * ($tierDiscountPct / 100));
-  $initialGrand = max(0, $subtotalAmt - $initialDiscount);
+  $initialDiscount = (int)$initialQuote['discount'];
+  $initialGrand = (int)$initialQuote['total'];
 
-  $ageCode = strtoupper(trim($st['age_rating'] ?? 'P'));
+  $ageCode = strtoupper(trim($st['age_rating'] ?? 'NR'));
   $ageDescMap = [
     'P'   => 'Phim dành cho khán giả mọi lứa tuổi',
     'K'   => 'Phim dành cho khán giả dưới 13 tuổi với điều kiện xem cùng cha, mẹ hoặc người giám hộ',
@@ -39,12 +39,10 @@
 
   $hasCouple = false;
   $hasSingle = false;
-  foreach (($pending['seats'] ?? []) as $sc) {
-    if (preg_match('/^O\d+$/i', $sc) || str_contains($sc, '-')) {
-      $hasCouple = true;
-    } else {
-      $hasSingle = true;
-    }
+  foreach (($pending['ticket_items'] ?? []) as $ti) {
+    if ((int)$ti['qty'] <= 0) continue;
+    if ($ti['key'] === 'couple') $hasCouple = true;
+    else $hasSingle = true;
   }
   $seatTypeLabel = ($hasSingle && $hasCouple) ? 'Ghế Thường, Ghế Đôi' : ($hasCouple ? 'Ghế Đôi' : 'Ghế Thường');
 ?>
@@ -98,11 +96,11 @@
 
           <div class="ck-checks">
             <label class="ck-check-row">
-              <input type="checkbox" id="ckAgeConfirm" checked>
+              <input type="checkbox" id="ckAgeConfirm" name="age_confirm" value="1" required>
               <span>Đảm bảo mua vé đúng số tuổi quy định.</span>
             </label>
             <label class="ck-check-row">
-              <input type="checkbox" id="ckTermsConfirm" checked>
+              <input type="checkbox" id="ckTermsConfirm" name="terms_confirm" value="1" required>
               <span>Đồng ý với <a href="<?= BASE_URL ?>/home/index#promotions" target="_blank" class="ck-terms-link">điều khoản của CineX.</a></span>
             </label>
           </div>
@@ -120,20 +118,9 @@
             <label class="ck-pay-card">
               <input type="radio" name="payment_method" value="MoMo" class="ck-pay-radio">
               <span class="ck-pay-icon ck-icon-momo">mo<br>mo</span>
-              <span class="ck-pay-text">Thanh toán qua Momo</span>
+              <span class="ck-pay-text">Thanh toán qua MoMo (giả lập)</span>
             </label>
 
-            <label class="ck-pay-card">
-              <input type="radio" name="payment_method" value="Thẻ nội địa" class="ck-pay-radio">
-              <span class="ck-pay-icon ck-icon-card"></span>
-              <span class="ck-pay-text">Thanh toán qua Thẻ nội địa</span>
-            </label>
-
-            <label class="ck-pay-card">
-              <input type="radio" name="payment_method" value="Thẻ quốc tế" class="ck-pay-radio">
-              <span class="ck-pay-icon ck-icon-card"></span>
-              <span class="ck-pay-text">Thanh toán qua thẻ quốc tế</span>
-            </label>
           </div>
 
           <div class="ck-step2-divider"></div>
@@ -152,7 +139,7 @@
 
           <div class="ck-promo-drawer" id="ckPromoDrawer" style="display:none;">
             <div style="display:flex; gap:10px;">
-              <input type="text" id="promoCodeInput" name="promo_code" class="ck-white-input" placeholder="Nhập mã ưu đãi (VD: PROMO1)" style="height:44px;">
+              <input type="text" id="promoCodeInput" class="ck-white-input" placeholder="Nhập mã ưu đãi (VD: PROMO1)" style="height:44px;">
               <button type="button" class="btn-cinx-yellow btn-sm" id="applyPromoBtn" style="white-space:nowrap; padding:0 20px;">ÁP DỤNG</button>
             </div>
             <?php if (!empty($availableVouchers)): ?>
@@ -160,7 +147,7 @@
                 <?php foreach ($availableVouchers as $av): ?>
                   <button type="button" class="ai-chip ck-voucher-pick" data-code="<?= htmlspecialchars($av['code']) ?>"
                           onclick="document.getElementById('promoCodeInput').value=this.dataset.code; document.getElementById('applyPromoBtn').click();">
-                    <?= htmlspecialchars($av['code']) ?> (-<?= (int)$av['discount_value'] ?>%)
+                    <?= htmlspecialchars($av['code']) ?> (<?= $av['discount_type'] === 'fixed' ? number_format((float)$av['discount_value'],0,',','.').'đ' : (int)$av['discount_value'].'%' ?>)
                   </button>
                 <?php endforeach; ?>
               </div>
@@ -168,12 +155,22 @@
             <p id="promoFeedback" style="font-size:0.82rem; margin-top:8px; color:var(--text-muted);"></p>
           </div>
 
+          <input type="hidden" name="promo_code" id="appliedPromo" value="">
+          <input type="hidden" name="quoted_amount" id="quotedAmount" value="<?= (int)$initialGrand ?>">
+          <input type="hidden" name="payment_confirmed" id="paymentConfirmed" value="0">
+          <div id="momoDemo" class="momo-demo" hidden>
+            <span class="momo-demo-label">MoMo • THỬ NGHIỆM</span>
+            <p>Số tiền thanh toán</p><strong id="momoAmount"><?= number_format($initialGrand,0,',','.') ?>đ</strong>
+            <div id="momoQR" class="local-qr" aria-label="QR mô phỏng"></div>
+            <p>Mã đơn: <strong><?= htmlspecialchars($pending['booking_code']) ?></strong></p>
+            <small>QR mô phỏng có số tiền và mã đơn. Không quét để chuyển tiền thật.</small>
+          </div>
           <div class="ck-step2-actions">
             <button type="button" class="btn-cinx-yellow ck-back-btn" id="ckBackBtn">
               QUAY LẠI
             </button>
             <button type="submit" class="ck-submit-btn" id="ckPaySubmitBtn" disabled>
-              THANH TOÁN
+              ĐÃ THANH TOÁN
             </button>
           </div>
         </div>
@@ -267,10 +264,9 @@
   </div>
 </section>
 
+<script src="<?= BASE_URL ?>/public/js/vendor/qrcode.min.js"></script>
 <script>
-  window.CINEX_CHECKOUT_CONFIG = {
-    applyPromoUrl: "<?= BASE_URL ?>/booking/applyPromo"
-  };
+  window.CINEX_CHECKOUT_CONFIG = <?= json_encode(['applyPromoUrl'=>BASE_URL.'/booking/applyPromo','orderCode'=>$pending['booking_code'],'expiresAt'=>$pending['expires_at']],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) ?>;
 
   document.addEventListener('DOMContentLoaded', function () {
     var step1 = document.getElementById('checkoutStep1');
@@ -337,7 +333,7 @@
         payCards.forEach(function (c) { c.classList.remove('selected'); });
         if (radio.checked) {
           card.classList.add('selected');
-          if (paySubmitBtn) paySubmitBtn.disabled = false;
+          document.getElementById("momoDemo").hidden = false; window.renderMomoQR?.();
         }
       });
     });

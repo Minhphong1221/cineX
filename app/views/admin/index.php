@@ -185,9 +185,7 @@
         <div class="form-group">
           <label for="mFormat">Định dạng</label>
           <select id="mFormat" name="format" class="form-control">
-            <option value="2D">2D</option>
-            <option value="3D">3D</option>
-            <option value="2D/IMAX">2D/IMAX</option>
+            <?php foreach(MovieFormats::SUPPORTED as $fmt): ?><option value="<?= htmlspecialchars($fmt) ?>"><?= htmlspecialchars($fmt) ?></option><?php endforeach; ?>
           </select>
         </div>
 
@@ -448,7 +446,7 @@
             <?php foreach ($movies as $m): ?>
               <tr>
                 <td>#<?= (int)$m['id'] ?></td>
-                <td><img src="<?= htmlspecialchars($m['image'] ?? '') ?>" alt="" class="admin-thumb"></td>
+                <td><img src="<?= htmlspecialchars(assetUrl($m['image'] ?? '')) ?>" alt="" class="admin-thumb"></td>
                 <td><strong><?= htmlspecialchars($m['title']) ?></strong></td>
                 <td><?= htmlspecialchars($m['genre_name'] ?? 'Phim rạp') ?></td>
                 <td><?= htmlspecialchars($m['format'] ?? '2D') ?> &bull; <span class="badge-age"><?= htmlspecialchars($m['age_rating'] ?? 'P') ?></span></td>
@@ -469,9 +467,9 @@
                   <a href="<?= BASE_URL ?>/admin/editMovie/<?= (int)$m['id'] ?>" class="btn-table" title="Chỉnh sửa thông tin phim">
                     <i class="fa-solid fa-pen-to-square"></i> Sửa
                   </a>
-                  <a href="<?= BASE_URL ?>/admin/deleteMovie/<?= (int)$m['id'] ?>" class="btn-table danger" onclick="return confirm('Xóa phim này?');" title="Xóa phim">
+                  <form method="POST" action="<?= BASE_URL ?>/admin/deleteMovie/<?= (int)$m['id'] ?>" class="inline-admin-form" onsubmit="return confirm('Xóa phim này?');"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table danger" title="Xóa phim">
                     <i class="fa-solid fa-trash"></i>
-                  </a>
+                  </button></form>
                 </td>
               </tr>
             <?php endforeach; ?>
@@ -515,9 +513,9 @@
                 </td>
                 <td>
                   <?php if ((int)$u['id'] !== (int)($_SESSION['user']['id'] ?? 0)): ?>
-                    <a href="<?= BASE_URL ?>/admin/toggleUserStatus/<?= (int)$u['id'] ?>" class="btn-table">
+                    <form method="POST" action="<?= BASE_URL ?>/admin/toggleUserStatus/<?= (int)$u['id'] ?>" class="inline-admin-form" ><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table">
                       <?= ($u['status'] ?? 'active') === 'active' ? 'Khóa' : 'Mở khóa' ?>
-                    </a>
+                    </button></form>
                   <?php else: ?>
                     <span style="color: var(--text-muted); font-size: 0.78rem;">Đang đăng nhập</span>
                   <?php endif; ?>
@@ -559,8 +557,10 @@
         </div>
 
         <div class="form-group">
-          <label for="pDiscount">Giảm giá (%)</label>
-          <input type="number" id="pDiscount" name="discount_percent" class="form-control" value="20" min="0" max="100">
+          <label for="pDiscount">Loại giảm và giá trị</label><select name="discount_type" class="form-control"><option value="percent">Phần trăm (%)</option><option value="fixed" >Số tiền (VNĐ)</option></select><input type="number" id="pDiscount" name="discount_percent" class="form-control" min="0" step="1" value="20" required>
+<label>Đơn tối thiểu (VNĐ)</label><input class="form-control" type="number" name="min_order" min="0" value="0">
+<label>Giảm tối đa (để trống nếu không giới hạn)</label><input class="form-control" type="number" name="max_discount" min="0" value="">
+<label>Số lượt sử dụng</label><input class="form-control" type="number" name="usage_limit" min="1" value="1000">
         </div>
 
         <div class="form-group">
@@ -615,7 +615,7 @@
               <tr>
                 <td>
                   <?php if (!empty($p['image'])): ?>
-                    <img src="<?= htmlspecialchars($p['image']) ?>" alt="" class="admin-thumb" style="width:72px; height:44px;">
+                    <img src="<?= htmlspecialchars(assetUrl($p['image'])) ?>" alt="" class="admin-thumb" style="width:72px; height:44px;">
                   <?php else: ?>
                     <span style="color:var(--text-muted); font-size:0.75rem;">Chưa có</span>
                   <?php endif; ?>
@@ -625,7 +625,7 @@
                   <strong><?= htmlspecialchars($p['title']) ?></strong>
                   <div style="font-size:0.76rem; color:var(--text-muted);"><?= htmlspecialchars($p['description'] ?? '') ?></div>
                 </td>
-                <td><?= (int)($p['discount_percent'] ?? 0) ?>%</td>
+                <td><?= number_format((float)($p['discount_percent'] ?? 0),0,',','.') ?><?= ($p['discount_type']??'percent')==='fixed'?'đ':'%' ?></td>
                 <td style="font-size:0.78rem; color:var(--text-muted);">
                   <?= !empty($p['start_date']) ? date('d/m/Y', strtotime($p['start_date'])) : '-' ?>
                   &rarr;
@@ -635,9 +635,9 @@
                   <a href="<?= BASE_URL ?>/admin/editPromotion/<?= (int)$p['id'] ?>" class="btn-table" title="Chỉnh sửa khuyến mãi">
                     <i class="fa-solid fa-pen-to-square"></i> Sửa
                   </a>
-                  <a href="<?= BASE_URL ?>/admin/deletePromotion/<?= (int)$p['id'] ?>" class="btn-table danger" onclick="return confirm('Xóa khuyến mãi này?');">
+                  <form method="POST" action="<?= BASE_URL ?>/admin/deletePromotion/<?= (int)$p['id'] ?>" class="inline-admin-form" onsubmit="return confirm('Xóa khuyến mãi này?');"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table danger">
                     <i class="fa-solid fa-trash"></i>
-                  </a>
+                  </button></form>
                 </td>
               </tr>
             <?php endforeach; ?>
@@ -761,7 +761,7 @@
                   <tr>
                     <td>
                       <?php if (!empty($fd['image'])): ?>
-                        <img src="<?= htmlspecialchars($fd['image']) ?>" alt="" class="admin-thumb" style="width:48px; height:48px; background:#fff; padding:2px;">
+                        <img src="<?= htmlspecialchars(assetUrl($fd['image'])) ?>" alt="" class="admin-thumb" style="width:48px; height:48px; background:#fff; padding:2px;">
                       <?php else: ?>
                         <span style="color:var(--text-muted); font-size:0.75rem;">Chưa có</span>
                       <?php endif; ?>
@@ -787,12 +787,12 @@
                       <a href="<?= BASE_URL ?>/admin/editProduct/<?= (int)$fd['id'] ?>" class="btn-table">
                         <i class="fa-solid fa-pen-to-square"></i> Sửa
                       </a>
-                      <a href="<?= BASE_URL ?>/admin/toggleProductStatus/<?= (int)$fd['id'] ?>" class="btn-table">
+                      <form method="POST" action="<?= BASE_URL ?>/admin/toggleProductStatus/<?= (int)$fd['id'] ?>" class="inline-admin-form" ><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table">
                         <?= ((int)($fd['status'] ?? 1) === 1) ? 'Ẩn' : 'Bán' ?>
-                      </a>
-                      <a href="<?= BASE_URL ?>/admin/deleteProduct/<?= (int)$fd['id'] ?>" class="btn-table danger" onclick="return confirm('Xóa sản phẩm này?');">
+                      </button></form>
+                      <form method="POST" action="<?= BASE_URL ?>/admin/deleteProduct/<?= (int)$fd['id'] ?>" class="inline-admin-form" onsubmit="return confirm('Xóa sản phẩm này?');"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table danger">
                         <i class="fa-solid fa-trash"></i>
-                      </a>
+                      </button></form>
                     </td>
                   </tr>
                 <?php endforeach; ?>
@@ -841,8 +841,8 @@
         </div>
 
         <div class="form-group">
-          <label for="mcPoints">Điểm tích lũy yêu cầu</label>
-          <input type="number" id="mcPoints" name="min_points" class="form-control" value="0" min="0">
+          <label for="mcPoints">Chi tiêu tích lũy yêu cầu (đ)</label>
+          <input type="number" id="mcPoints" name="min_spending" class="form-control" value="0" min="0">
         </div>
 
         <div class="form-group">
@@ -884,7 +884,7 @@
               <th>Tên hạng thành viên</th>
               <th>Giá vé TV</th>
               <th>Giảm bắp nước</th>
-              <th>Điểm yêu cầu</th>
+              <th>Chi tiêu tối thiểu</th>
               <th>Trạng thái</th>
               <th>Thao tác</th>
             </tr>
@@ -913,7 +913,7 @@
                 </td>
                 <td><strong style="color:var(--cinx-yellow);"><?= number_format((float)$mc['ticket_price'], 0, ',', '.') ?>đ</strong></td>
                 <td><strong>-<?= (int)$mc['food_discount'] ?>%</strong></td>
-                <td><?= number_format((int)$mc['min_points'], 0, ',', '.') ?> điểm</td>
+                <td><?= number_format((float)$mc['min_spending'], 0, ',', '.') ?>đ</td>
                 <td>
                   <span class="status-pill <?= ((int)($mc['status'] ?? 1) === 1) ? 'active' : 'banned' ?>">
                     <?= ((int)($mc['status'] ?? 1) === 1) ? 'Đang áp dụng' : 'Tạm ẩn' ?>
@@ -923,12 +923,12 @@
                   <a href="<?= BASE_URL ?>/admin/editMembership/<?= (int)$mc['id'] ?>" class="btn-table">
                     <i class="fa-solid fa-pen-to-square"></i> Sửa
                   </a>
-                  <a href="<?= BASE_URL ?>/admin/toggleMembershipStatus/<?= (int)$mc['id'] ?>" class="btn-table">
+                  <form method="POST" action="<?= BASE_URL ?>/admin/toggleMembershipStatus/<?= (int)$mc['id'] ?>" class="inline-admin-form" ><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table">
                     <?= ((int)($mc['status'] ?? 1) === 1) ? 'Ẩn' : 'Hiện' ?>
-                  </a>
-                  <a href="<?= BASE_URL ?>/admin/deleteMembership/<?= (int)$mc['id'] ?>" class="btn-table danger" onclick="return confirm('Xóa gói vé thành viên này?');">
+                  </button></form>
+                  <form method="POST" action="<?= BASE_URL ?>/admin/deleteMembership/<?= (int)$mc['id'] ?>" class="inline-admin-form" onsubmit="return confirm('Xóa gói vé thành viên này?');"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table danger">
                     <i class="fa-solid fa-trash"></i>
-                  </a>
+                  </button></form>
                 </td>
               </tr>
             <?php endforeach; ?>
@@ -983,7 +983,7 @@
           <tbody>
             <?php foreach (($banners ?? []) as $bn): ?>
               <?php
-                $bnImg = str_starts_with($bn['image'] ?? '', 'http') ? $bn['image'] : BASE_URL . ($bn['image'] ?? '');
+                $bnImg = assetUrl($bn['image'] ?? '');
               ?>
               <tr>
                 <td>#<?= (int)($bn['sort_order'] ?? 0) ?></td>
@@ -995,12 +995,12 @@
                   </span>
                 </td>
                 <td class="admin-actions-cell">
-                  <a href="<?= BASE_URL ?>/admin/toggleBannerStatus/<?= (int)$bn['id'] ?>" class="btn-table">
+                  <form method="POST" action="<?= BASE_URL ?>/admin/toggleBannerStatus/<?= (int)$bn['id'] ?>" class="inline-admin-form" ><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table">
                     <?= ($bn['status'] ?? 'active') === 'active' ? 'Ẩn' : 'Hiện' ?>
-                  </a>
-                  <a href="<?= BASE_URL ?>/admin/deleteBanner/<?= (int)$bn['id'] ?>" class="btn-table danger" onclick="return confirm('Xóa banner này?');">
+                  </button></form>
+                  <form method="POST" action="<?= BASE_URL ?>/admin/deleteBanner/<?= (int)$bn['id'] ?>" class="inline-admin-form" onsubmit="return confirm('Xóa banner này?');"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>"><button type="submit" class="btn-table danger">
                     <i class="fa-solid fa-trash"></i>
-                  </a>
+                  </button></form>
                 </td>
               </tr>
             <?php endforeach; ?>

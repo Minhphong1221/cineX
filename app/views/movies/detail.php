@@ -2,7 +2,7 @@
 <?php require_once ROOT_PATH . '/app/views/layouts/header.php'; ?>
 
 <?php
-  $ageCode = strtoupper(trim($movie['age_rating'] ?? 'P'));
+  $ageCode = strtoupper(trim($movie['age_rating'] ?? 'NR'));
   $ageDescriptions = [
     'P'   => 'P: Phim dành cho khán giả mọi lứa tuổi',
     'K'   => 'K: Phim dành cho khán giả dưới 13 tuổi với điều kiện xem cùng cha, mẹ hoặc người giám hộ',
@@ -10,7 +10,7 @@
     'T16' => 'T16: Phim dành cho khán giả từ đủ 16 tuổi trở lên',
     'T18' => 'T18: Phim dành cho khán giả từ đủ 18 tuổi trở lên',
   ];
-  $ageLabel = $ageDescriptions[$ageCode] ?? ($ageCode . ': Phim phân loại theo độ tuổi quy định');
+  $ageLabel = $ageDescriptions[$ageCode] ?? 'Chưa có thông tin phân loại độ tuổi';
 
   $weekdays = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
   $releaseText = 'Đang cập nhật';
@@ -27,7 +27,7 @@
         <span class="badge-format-card"><?= htmlspecialchars($movie['format'] ?? '2D') ?></span>
         <span class="badge-age"><?= htmlspecialchars($ageCode) ?></span>
       </div>
-      <img src="<?= htmlspecialchars($movie['image'] ?? '') ?>" alt="<?= htmlspecialchars($movie['title']) ?>">
+      <img src="<?= htmlspecialchars(assetUrl($movie['image'] ?? '')) ?>" alt="<?= htmlspecialchars($movie['title']) ?>">
     </div>
 
     <div class="detail-info">
@@ -76,6 +76,9 @@
             <img src="https://cinestar.com.vn/assets/images/ic-play-circle-red.svg" alt="" class="trailer-icon-svg">
             <span>Xem Trailer</span>
           </button>
+        <?php endif; ?>
+        <?php if (!empty($movie['source_url'])): ?>
+          <a class="btn-trailer-link" href="<?= htmlspecialchars($movie['source_url']) ?>" target="_blank" rel="noopener noreferrer">Thông tin phim tại Moveek</a>
         <?php endif; ?>
       </div>
     </div>
@@ -140,7 +143,7 @@
                                   data-cinema-id="<?= (int)$cId ?>"
                                   data-cinema-name="<?= htmlspecialchars($cData['cinema_name']) ?>"
                                   data-room-name="<?= htmlspecialchars($rLabel) ?>"
-                                  data-room-layout="cinestar-hall"
+                                  data-room-layout="cinestar-hall" data-adult-price="<?= (int)$st['adult_price'] ?>"
                                   data-date-text="<?= date('d/m/Y', strtotime($st['show_date'])) ?>"
                                   data-time-text="<?= substr($st['start_time'], 0, 5) ?>">
                             <?= substr($st['start_time'], 0, 5) ?>
@@ -256,7 +259,7 @@
                     <div class="combo-card" data-food-id="<?= (int)$f['id'] ?>" data-food-name="<?= htmlspecialchars($f['name']) ?>" data-price="<?= (float)$f['price'] ?>">
                       <div class="combo-thumb <?= !empty($f['image']) ? 'has-img' : '' ?>">
                         <?php if (!empty($f['image'])): ?>
-                          <img src="<?= htmlspecialchars($f['image']) ?>" alt="<?= htmlspecialchars($f['name']) ?>" loading="lazy">
+                          <img src="<?= htmlspecialchars(assetUrl($f['image'])) ?>" alt="<?= htmlspecialchars($f['name']) ?>" loading="lazy">
                         <?php else: ?>
                           <i class="fa-solid fa-cup-straw"></i>
                         <?php endif; ?>
@@ -292,8 +295,8 @@
 
             <div class="sticky-right">
               <div class="hold-timer-box">
-                <span>Thời gian giữ vé:</span>
-                <strong id="holdTimerDisplay">05:00</strong>
+                <span>Giữ ghế sau khi đặt:</span>
+                <strong id="holdTimerDisplay">5 phút</strong>
               </div>
               <div class="sticky-total-box">
                 <span>Tạm tính</span>
@@ -306,6 +309,20 @@
       </form>
     <?php endif; ?>
   </div>
+</section>
+
+<section class="cinx-container cx-review-section" id="reviews">
+  <h2 class="section-title">ĐÁNH GIÁ PHIM</h2>
+  <?php if(!empty($canReview)): ?>
+  <form method="POST" action="<?= BASE_URL ?>/movie/review/<?= (int)$movie['id'] ?>" class="cx-review-form">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+    <label>Điểm đánh giá<select name="rating" required><?php for($i=5;$i>=1;$i--): ?><option value="<?= $i ?>"><?= $i ?>/5 sao</option><?php endfor; ?></select></label>
+    <label>Nhận xét<textarea name="comment" rows="3" maxlength="1000" placeholder="Chia sẻ trải nghiệm xem phim"></textarea></label>
+    <button class="btn-cinx-yellow">Lưu đánh giá</button>
+  </form>
+  <?php else: ?><p>Khách hàng có vé đã thanh toán và suất chiếu đã kết thúc được đánh giá phim.</p><?php endif; ?>
+  <?php if(empty($reviews)): ?><p>Chưa có đánh giá công khai.</p><?php endif; ?>
+  <?php foreach($reviews??[] as $rv): ?><article class="cx-review-card"><strong><?= htmlspecialchars($rv['Full_name']) ?></strong> <span class="cx-review-stars"><?= str_repeat('★',(int)max(0,min(5,$rv['Rating']))) ?> (<?= (int)$rv['Rating'] ?>/5)</span><small><?= htmlspecialchars($rv['Created_at']) ?></small><p><?= nl2br(htmlspecialchars($rv['Comment']??'')) ?></p></article><?php endforeach; ?>
 </section>
 
 <!-- MODAL CẢNH BÁO CHƯA CHỌN LOẠI VÉ -->

@@ -52,7 +52,7 @@
 
             <div class="promo-detail-media">
               <?php if (!empty($p['image'])): ?>
-                <img src="<?= htmlspecialchars($p['image']) ?>" alt="<?= htmlspecialchars($p['title']) ?>" class="promo-detail-img">
+                <img src="<?= htmlspecialchars(assetUrl($p['image'])) ?>" alt="<?= htmlspecialchars($p['title']) ?>" class="promo-detail-img">
               <?php else: ?>
                 <div class="promo-fallback-banner">
                   <span class="promo-code">MÃ: <?= htmlspecialchars($p['code'] ?? 'CINEX') ?></span>

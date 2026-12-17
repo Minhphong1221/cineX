@@ -1,7 +1,7 @@
 <?php require_once ROOT_PATH . '/app/views/layouts/header.php'; ?>
 
 <section class="auth-page auth-cinestar-bg">
-  <div class="cinx-container">
+  <div class="cinx-container auth-layout">
     <div class="auth-shell">
       <div class="auth-tabs">
         <a href="<?= BASE_URL ?>/auth/login" class="auth-tab active">ĐĂNG NHẬP</a>
@@ -26,7 +26,7 @@
           <?php endif; ?>
 
           <div class="form-group">
-            <label for="loginEmail">Tài khoản, Email hoặc số điện thoại <span class="req">*</span></label>
+            <label for="loginEmail">Email <span class="req">*</span></label>
             <input type="email" id="loginEmail" name="email" class="form-control form-control-light"
                    value="<?= htmlspecialchars($email ?? '') ?>" placeholder="vd: khach@cinx.vn" required>
           </div>
@@ -57,6 +57,7 @@
         </form>
       </div>
     </div>
+    <?php require ROOT_PATH . '/app/views/auth/_banner.php'; ?>
   </div>
 </section>
 

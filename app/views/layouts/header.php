@@ -22,22 +22,19 @@
 
         <div class="header-cta-group">
           <a href="<?= BASE_URL ?>/home/index#now-showing" class="btn-cinx-yellow btn-sm">
-            <img src="https://cinestar.com.vn/assets/images/ic-ticket.svg" alt="" class="btn-cta-icon"> ĐẶT VÉ NGAY
-          </a>
-          <a href="<?= BASE_URL ?>/home/index#promotions" class="btn-cinx-purple btn-sm">
-            <img src="https://cinestar.com.vn/assets/images/ic-cor.svg" alt="" class="btn-cta-icon"> ĐẶT BẮP NƯỚC
+            <i class="fa-solid fa-ticket"></i> ĐẶT VÉ NGAY
           </a>
         </div>
       </div>
 
       <div class="header-right">
         <form action="<?= BASE_URL ?>/home/index" method="GET" class="header-search">
-          <input type="text" name="q" value="<?= htmlspecialchars($keyword ?? '') ?>" placeholder="Tìm phim, rạp" autocomplete="off">
+          <input type="text" name="q" value="<?= htmlspecialchars($keyword ?? '') ?>" placeholder="Tìm kiếm phim" autocomplete="off">
           <button type="submit" aria-label="Tìm kiếm"><i class="fa-solid fa-magnifying-glass"></i></button>
         </form>
 
         <?php if (!empty($_SESSION['user'])): ?>
-          <?php $isAdminUser = (($_SESSION['user']['role'] ?? '') === 'admin'); ?>
+          <?php $isAdminUser = (($_SESSION['user']['role'] ?? '') === 'admin'); $isStaffUser = (($_SESSION['user']['role'] ?? '') === 'staff'); ?>
           <div class="user-menu">
             <button type="button" class="user-trigger" id="userMenuBtn">
               <span class="user-avatar"><?= strtoupper(mb_substr($_SESSION['user']['full_name'], 0, 1)) ?></span>
@@ -52,6 +49,8 @@
                 <a href="<?= BASE_URL ?>/admin/index">
                   <i class="fa-solid fa-gauge-high"></i> Chuyển sang trang Admin
                 </a>
+              <?php elseif ($isStaffUser): ?>
+                <a href="<?= BASE_URL ?>/operations/orders"><i class="fa-solid fa-ticket"></i> Quản lý vé tại rạp</a>
               <?php else: ?>
                 <div class="dropdown-header">
                   <span class="badge-tier"><?= htmlspecialchars($_SESSION['user']['tier_name'] ?? 'C-Friend') ?></span>
@@ -61,7 +60,7 @@
                 <a href="<?= BASE_URL ?>/auth/profile#tickets"><i class="fa-solid fa-ticket"></i> Lịch sử đặt vé</a>
               <?php endif; ?>
               <div class="dropdown-divider"></div>
-              <a href="<?= BASE_URL ?>/auth/logout" class="logout-link"><i class="fa-solid fa-right-from-bracket"></i> Đăng xuất</a>
+              <form method="POST" action="<?= BASE_URL ?>/auth/logout"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']??'') ?>"><button type="submit" class="logout-link" style="width:100%;text-align:left;border:0;background:transparent;color:inherit;padding:12px 16px;cursor:pointer;font:inherit"><i class="fa-solid fa-right-from-bracket"></i> Đăng xuất</button></form>
             </div>
           </div>
         <?php else: ?>
@@ -72,22 +71,6 @@
             </a>
           </div>
         <?php endif; ?>
-
-        <div class="lang-switcher" id="langSwitcher">
-          <button type="button" class="lang-btn" id="langBtn" aria-label="Chọn ngôn ngữ">
-            <span class="lang-flag" aria-hidden="true">★</span>
-            <span class="lang-code">VN</span>
-            <i class="fa-solid fa-caret-down"></i>
-          </button>
-          <div class="lang-dropdown" id="langDropdown">
-            <button type="button" class="lang-option active" data-lang="VN">
-              <span class="lang-flag">★</span> Tiếng Việt (VN)
-            </button>
-            <button type="button" class="lang-option" data-lang="EN">
-              <span class="lang-flag lang-flag-en">EN</span> English (EN)
-            </button>
-          </div>
-        </div>
 
         <button class="mobile-toggle" id="mobileToggle" aria-label="Menu">
           <i class="fa-solid fa-bars"></i>
@@ -108,7 +91,7 @@
 
         <ul class="nav-links nav-right">
           <li><a href="<?= BASE_URL ?>/promotion/index">Khuyến mãi</a></li>
-          <li><a href="<?= BASE_URL ?>/membership/index">Thành viên</a></li>
+          <li><a href="<?= BASE_URL ?>/membership/index">Membership</a></li>
           <li><a href="<?= BASE_URL ?>/home/index#coming-soon">Phim sắp chiếu</a></li>
           <li><a href="<?= BASE_URL ?>/home/index#footer">Giới thiệu</a></li>
         </ul>

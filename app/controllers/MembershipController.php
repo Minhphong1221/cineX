@@ -15,7 +15,7 @@ class MembershipController extends Controller
                 $cards = $db->query(
                     "SELECT Card_ID AS id, Tier_code AS tier_code, Name AS name, Subtitle AS subtitle,
                             Ticket_price AS ticket_price, Food_discount AS food_discount,
-                            Ticket_discount AS ticket_discount, Min_points AS min_points,
+                            Ticket_discount AS ticket_discount, Min_points AS min_points, Min_spending AS min_spending,
                             Condition_text AS condition_text, Benefits AS benefits,
                             Card_image AS card_image, Status AS status, Sort_order AS sort_order
                      FROM membership_cards

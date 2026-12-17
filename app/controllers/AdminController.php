@@ -1,4 +1,6 @@
 <?php
+require_once ROOT_PATH . '/app/services/MovieFormats.php';
+require_once ROOT_PATH . '/app/services/Pricing.php';
 /**
  * AdminController - Trang quản trị hệ thống CineX Cinema (Schema mới)
  */
@@ -11,6 +13,27 @@ class AdminController extends Controller
             $this->setFlash('warning', 'Bạn không có quyền truy cập trang Quản trị Admin.');
             $this->redirect('home/index');
         }
+    }
+
+    private function requireMutation(): void
+    {
+        if ($_SERVER['REQUEST_METHOD']!=='POST' || !$this->verifyCsrf($_POST['csrf_token']??null)) {
+            $this->setFlash('warning','Thao tác không hợp lệ.'); $this->redirect('admin/index');
+        }
+    }
+
+    public function toggleUserStatus(string $id='0'): void
+    {
+        $this->requireAdmin(); $this->requireMutation();
+        $userId=(int)$id;
+        if ($userId===(int)$_SESSION['user']['id']) {$this->setFlash('warning','Không thể khóa tài khoản của chính bạn.');$this->redirect('admin/index#users-panel');}
+        $db=Database::getConnection();
+        if($db && $userId>0){
+            $q=$db->prepare("UPDATE users u JOIN roles r ON r.Role_ID=u.Role_ID SET u.Status=IF(u.Status='active','locked','active'), u.Session_version=u.Session_version+1 WHERE u.User_ID=? AND r.Name<>'admin'");
+            $db->beginTransaction();
+            try { $q->execute([$userId]); if($q->rowCount()) $db->prepare('DELETE FROM seat_holds WHERE User_ID=?')->execute([$userId]); $db->commit(); } catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+            $this->setFlash($q->rowCount()?'success':'warning',$q->rowCount()?'Đã cập nhật trạng thái tài khoản.':'Không thể thay đổi tài khoản quản trị.');
+        } $this->redirect('admin/index#users-panel');
     }
 
     public function index(): void
@@ -48,21 +71,21 @@ class AdminController extends Controller
         $rooms = [];
 
         if ($db) {
-            $rooms = $db->query("SELECT Room_ID AS id, Name AS name, Room_type AS room_type, Total_seats AS total_seats FROM rooms WHERE Cinema_ID = 1 ORDER BY Room_ID ASC")->fetchAll();
+            $rooms = $db->query("SELECT Room_ID AS id, Name AS name, Room_type AS room_type, Total_seats AS total_seats FROM rooms WHERE Status=1 ORDER BY Room_ID ASC")->fetchAll();
             $uSql = "SELECT u.User_ID AS id, u.Full_name AS full_name, u.Email AS email,
-                            u.Phone AS phone, r.Name AS role, 'active' AS status,
-                            COALESCE((SELECT SUM(b.Total_amount) FROM bookings b WHERE b.User_ID = u.User_ID AND b.Status != 'cancelled'), 0) AS total_spending
+                            u.Phone AS phone, r.Name AS role, u.Status AS status,
+                            COALESCE((SELECT SUM(b.Total_amount) FROM bookings b WHERE b.User_ID = u.User_ID AND b.Status = 'confirmed' AND EXISTS(SELECT 1 FROM payments p WHERE p.Booking_ID=b.Booking_ID AND p.Status='paid')), 0) AS total_spending
                      FROM users u
                      INNER JOIN roles r ON u.Role_ID = r.Role_ID
                      ORDER BY u.User_ID DESC";
             $users = $db->query($uSql)->fetchAll();
             foreach ($users as &$u) {
-                $tier = User::resolveTier((float)$u['total_spending']);
+                $tier = Pricing::membership($db,(int)$u['id']);
                 $u['tier_name'] = $tier['name'];
             }
             unset($u);
 
-            $dateWhere = " WHERE b.Status != 'cancelled'";
+            $dateWhere = " WHERE b.Status = 'confirmed' AND EXISTS(SELECT 1 FROM payments p WHERE p.Booking_ID=b.Booking_ID AND p.Status='paid')";
             $dateParams = [];
             if ($fromDate !== '') {
                 $dateWhere .= " AND DATE(b.Created_at) >= :from_date";
@@ -143,7 +166,7 @@ class AdminController extends Controller
                 $membershipCards = $db->query(
                     "SELECT Card_ID AS id, Tier_code AS tier_code, Name AS name, Subtitle AS subtitle,
                             Ticket_price AS ticket_price, Food_discount AS food_discount,
-                            Ticket_discount AS ticket_discount, Min_points AS min_points,
+                            Ticket_discount AS ticket_discount, Min_points AS min_points, Min_spending AS min_spending,
                             Condition_text AS condition_text, Benefits AS benefits,
                             Card_image AS card_image, Status AS status, Sort_order AS sort_order
                      FROM membership_cards ORDER BY Sort_order ASC, Card_ID ASC"
@@ -197,7 +220,7 @@ class AdminController extends Controller
         $summary = ['total_bookings' => 0, 'total_revenue' => 0, 'total_discount' => 0];
 
         if ($db) {
-            $dateWhere = " WHERE b.Status != 'cancelled'";
+            $dateWhere = " WHERE b.Status = 'confirmed' AND EXISTS(SELECT 1 FROM payments p WHERE p.Booking_ID=b.Booking_ID AND p.Status='paid')";
             $params = [];
             if ($fromDate !== '') {
                 $dateWhere .= " AND DATE(b.Created_at) >= :from_date";
@@ -322,7 +345,7 @@ class AdminController extends Controller
 
         $fileName = 'movie_' . uniqid('', true) . '.' . $ext;
         if (move_uploaded_file($_FILES['poster_file']['tmp_name'], $uploadDir . '/' . $fileName)) {
-            return BASE_URL . '/public/images/movies/' . $fileName;
+            return '/public/images/movies/' . $fileName;
         }
         return $currentImage;
     }
@@ -394,6 +417,8 @@ class AdminController extends Controller
     private function generateMovieShowtimes(PDO $db, int $movieId, array $roomTimeMap, string $weekStartYmd, int $duration, string $format = '2D', array $weekdays = [], array $specificDates = []): array
     {
         $todayTs = strtotime(date('Y-m-d'));
+        $movieQ=$db->prepare('SELECT Release_date,End_date FROM movies WHERE Movie_ID=?');
+        $movieQ->execute([$movieId]); $movieDates=$movieQ->fetch()?:[];
         $targetDates = [];
 
         if ($weekStartYmd !== '' && !empty($weekdays)) {
@@ -434,11 +459,11 @@ class AdminController extends Controller
              INNER JOIN rooms r ON s.Room_ID = r.Room_ID
              WHERE s.Room_ID = ? AND s.Status != 'cancelled'
                AND s.Start_time < ? AND s.End_time > ?
-             LIMIT 1"
+             LIMIT 1 FOR UPDATE"
         );
         $insStmt = $db->prepare(
             "INSERT INTO showtimes (Movie_ID, Room_ID, Start_time, End_time, Ticket_price, Status, Format)
-             VALUES (?, ?, ?, ?, 49000.00, 'scheduled', ?)"
+             VALUES (?, ?, ?, ?, ?, 'scheduled', ?)"
         );
 
         $created = 0;
@@ -446,6 +471,7 @@ class AdminController extends Controller
         $nowStr = date('Y-m-d H:i:s');
 
         foreach ($targetDates as $dayStr) {
+            if ((!empty($movieDates['Release_date']) && $dayStr<$movieDates['Release_date']) || (!empty($movieDates['End_date']) && $dayStr>$movieDates['End_date'])) continue;
             foreach ($roomTimeMap as $rid => $timeSlots) {
                 foreach ($timeSlots as $tm) {
                     $startDt = $dayStr . ' ' . $tm;
@@ -454,18 +480,24 @@ class AdminController extends Controller
                     }
                     $endDt = date('Y-m-d H:i:s', strtotime($startDt) + $duration * 60);
 
-                    $overlapStmt->execute([$rid, $endDt, $startDt]);
-                    $conflict = $overlapStmt->fetch();
-                    if ($conflict) {
-                        if (count($conflicts) < 5) {
-                            $conflicts[] = $conflict['room_name'] . ' (' . date('d/m', strtotime($dayStr)) . ' ' . substr($tm, 0, 5)
-                                . ' trùng "' . $conflict['movie_title'] . '" ' . $conflict['s_time'] . '-' . $conflict['e_time'] . ')';
+                    try {
+                        $db->beginTransaction();
+                        $lock=$db->prepare("SELECT c.Name FROM rooms r JOIN cinemas c ON c.Cinema_ID=r.Cinema_ID WHERE r.Room_ID=? AND r.Status=1 AND c.Status=1 AND EXISTS(SELECT 1 FROM seats se WHERE se.Room_ID=r.Room_ID) FOR UPDATE");
+                        $lock->execute([$rid]); $cinema=$lock->fetchColumn();
+                        if(!$cinema) {$db->rollBack();continue;}
+                        $overlapStmt->execute([$rid, $endDt, $startDt]);
+                        $conflict = $overlapStmt->fetch();
+                        if ($conflict) {
+                            if (count($conflicts) < 5) $conflicts[] = $conflict['room_name'].' ('.date('d/m',strtotime($dayStr)).' '.substr($tm,0,5).' trùng '.$conflict['movie_title'].')';
+                            $db->rollBack();continue;
                         }
-                        continue;
+                        $insStmt->execute([$movieId,$rid,$startDt,$endDt,Pricing::defaultAdult((string)$cinema),$format]);
+                        $db->commit();$created++;
+                    } catch(Throwable $e) {
+                        if($db->inTransaction())$db->rollBack();
+                        error_log('CineX schedule: '.$e->getMessage());
+                        if(count($conflicts)<5)$conflicts[]='Không tạo được suất '.$dayStr.' '.$tm.' phòng #'.$rid;
                     }
-
-                    $insStmt->execute([$movieId, $rid, $startDt, $endDt, $format]);
-                    $created++;
                 }
             }
         }
@@ -527,11 +559,12 @@ class AdminController extends Controller
         $genreId = $this->resolveGenreId($db, $genreName);
         $roomIds = array_values(array_unique(array_filter(array_map('intval', $_POST['room_ids'] ?? []))));
         if (empty($roomIds)) {
-            $firstRoomId = (int)($db->query("SELECT Room_ID FROM rooms WHERE Cinema_ID = 1 ORDER BY Room_ID ASC LIMIT 1")->fetchColumn() ?: 1);
+            $firstRoomId = (int)($db->query("SELECT Room_ID FROM rooms WHERE Status=1 ORDER BY Room_ID ASC LIMIT 1")->fetchColumn() ?: 1);
             $roomIds = [$firstRoomId];
         }
 
-        $format = trim($_POST['format'] ?? '2D') ?: '2D';
+        $format = trim((string)($_POST['format'] ?? '2D')) ?: '2D';
+        if (!in_array($format, MovieFormats::SCHEDULE, true)) { $this->setFlash('warning','Định dạng suất chiếu không hợp lệ.'); $this->redirect('admin/index'); }
         $subtitleOrDub = trim($_POST['subtitle_or_dub'] ?? '') ?: 'Phụ Đề Việt';
         $producer = trim($_POST['producer'] ?? '');
         $status = in_array($_POST['status'] ?? '', ['now_showing', 'coming_soon'], true) ? $_POST['status'] : 'now_showing';
@@ -555,7 +588,7 @@ class AdminController extends Controller
             'trailer'         => $trailer,
             'duration'        => $duration,
             'release_date'    => $releaseDate,
-            'end_date'        => $endDate,
+            'end_date'        => $endDate !== '' ? $endDate : null,
             'director'        => $director !== '' ? $director : null,
             'actors'          => $actors !== '' ? $actors : null,
             'producer'        => $producer !== '' ? $producer : null,
@@ -610,7 +643,7 @@ class AdminController extends Controller
             $genreName = trim($_POST['genre_name'] ?? '');
             $duration = (int)($_POST['duration'] ?? 0);
             $releaseDate = trim($_POST['release_date'] ?? date('Y-m-d')) ?: date('Y-m-d');
-            $endDate = trim($_POST['end_date'] ?? '') ?: date('Y-m-d', strtotime('+30 days', strtotime($releaseDate)));
+            $endDate = trim($_POST['end_date'] ?? '');
             $trailer = trim($_POST['trailer'] ?? '');
             $ageRating = trim($_POST['age_rating'] ?? 'P') ?: 'P';
 
@@ -626,7 +659,7 @@ class AdminController extends Controller
                 $this->setFlash('warning', 'Thời lượng phim phải từ 30 đến 400 phút.');
                 $this->redirect('admin/editMovie/' . $movieId);
             }
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $releaseDate) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate) || $endDate < $releaseDate) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $releaseDate) || ($endDate!=='' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate) || $endDate < $releaseDate))) {
                 $this->setFlash('warning', 'Ngày kết thúc / hết hạn phải lớn hơn hoặc bằng ngày bắt đầu chiếu.');
                 $this->redirect('admin/editMovie/' . $movieId);
             }
@@ -651,6 +684,11 @@ class AdminController extends Controller
             $description = trim($_POST['description'] ?? '');
             $poster = $this->handlePosterUpload($movie['image'] ?? '', 'admin/editMovie/' . $movieId);
 
+            if((int)$movie['duration']!==$duration || ($movie['status']??'')!==$status || ($movie['release_date']??'')!==$releaseDate || ($movie['end_date']??'')!==$endDate) {
+                $q=$db->prepare("SELECT COUNT(*) FROM showtimes WHERE Movie_ID=? AND Status='scheduled' AND End_time>NOW()");
+                $q->execute([$movieId]);
+                if((int)$q->fetchColumn()>0) {$this->setFlash('warning','Không đổi thời lượng/trạng thái/ngày chiếu khi còn lịch đang mở. Xử lý lịch hợp lệ trong Quản lý suất chiếu trước.');$this->redirect('admin/editMovie/'.$movieId);}
+            }
             $stmt = $db->prepare(
                 "UPDATE movies
                  SET Title = :title, Description = :description, Poster = :poster, Trailer = :trailer,
@@ -666,7 +704,7 @@ class AdminController extends Controller
                 'trailer'         => $trailer,
                 'duration'        => $duration,
                 'release_date'    => $releaseDate,
-                'end_date'        => $endDate,
+                'end_date'        => $endDate !== '' ? $endDate : null,
                 'director'        => $director !== '' ? $director : null,
                 'actors'          => $actors !== '' ? $actors : null,
                 'producer'        => $producer !== '' ? $producer : null,
@@ -681,15 +719,13 @@ class AdminController extends Controller
 
             $roomIds = array_values(array_unique(array_filter(array_map('intval', $_POST['room_ids'] ?? []))));
             $roomTimeMap = $this->parseRoomTimeMap($roomIds, $_POST['room_times'] ?? [], $_POST['room_custom_times'] ?? []);
-            // Dọn các suất từ hôm nay trở đi chưa có đơn đặt vé để đồng bộ đúng các thứ / giờ / phòng vừa chọn
-            $db->prepare(
-                "DELETE FROM showtimes
-                 WHERE Movie_ID = ? AND DATE(Start_time) >= CURDATE()
-                   AND Showtime_ID NOT IN (SELECT DISTINCT Showtime_ID FROM bookings)"
-            )->execute([$movieId]);
+            // Retain existing schedules unless the administrator explicitly requests replacement.
+            if (!empty($_POST['replace_schedule']) && !empty($roomTimeMap) && (($weekStart!=='' && !empty($weekdays)) || !empty($specificDates))) {
+                $db->prepare("UPDATE showtimes s SET s.Status='cancelled' WHERE s.Movie_ID=? AND s.Start_time>NOW() AND s.Status='scheduled' AND NOT EXISTS(SELECT 1 FROM bookings b WHERE b.Showtime_ID=s.Showtime_ID) AND NOT EXISTS(SELECT 1 FROM seat_holds h WHERE h.Showtime_ID=s.Showtime_ID AND h.Expires_at>NOW())")->execute([$movieId]);
+            }
             $scheduleReport = ['created' => 0, 'conflicts' => []];
             if ($status === 'now_showing' && !empty($roomTimeMap) && (($weekStart !== '' && !empty($weekdays)) || !empty($specificDates))) {
-                $scheduleReport = $this->generateMovieShowtimes($db, $movieId, $roomTimeMap, $weekStart, $duration, trim($_POST['format'] ?? '2D') ?: '2D', $weekdays, $specificDates);
+                $scheduleReport = $this->generateMovieShowtimes($db, $movieId, $roomTimeMap, $weekStart, $duration, (in_array($_POST['format'] ?? '2D',MovieFormats::SCHEDULE,true)?($_POST['format']??'2D'):'2D'), $weekdays, $specificDates);
             }
 
             $msg = 'Đã cập nhật phim "' . $title . '" (' . $scheduleReport['created'] . ' suất chiếu)!';
@@ -700,7 +736,7 @@ class AdminController extends Controller
             $this->redirect('admin/index#movie-list-panel');
         }
 
-        $rooms = $db->query("SELECT Room_ID AS id, Name AS name, Room_type AS room_type, Total_seats AS total_seats FROM rooms WHERE Cinema_ID = 1 ORDER BY Room_ID ASC")->fetchAll();
+        $rooms = $db->query("SELECT Room_ID AS id, Name AS name, Room_type AS room_type, Total_seats AS total_seats FROM rooms WHERE Status=1 ORDER BY Room_ID ASC")->fetchAll();
         $srStmt = $db->prepare("SELECT DISTINCT Room_ID FROM showtimes WHERE Movie_ID = ? AND DATE(Start_time) >= CURDATE()");
         $srStmt->execute([$movieId]);
         $selectedRooms = array_map('intval', $srStmt->fetchAll(PDO::FETCH_COLUMN));
@@ -738,15 +774,22 @@ class AdminController extends Controller
     public function deleteMovie(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $movieId = (int)$id;
         $db = Database::getConnection();
         if ($db && $movieId > 0) {
             try {
+                $db->beginTransaction();
+                $q=$db->prepare("SELECT Showtime_ID FROM showtimes WHERE Movie_ID=? FOR UPDATE");$q->execute([$movieId]);$q->fetchAll();
+                $q=$db->prepare("SELECT EXISTS(SELECT 1 FROM bookings b JOIN showtimes s ON s.Showtime_ID=b.Showtime_ID WHERE s.Movie_ID=?) OR EXISTS(SELECT 1 FROM seat_holds h JOIN showtimes s ON s.Showtime_ID=h.Showtime_ID WHERE s.Movie_ID=? AND h.Expires_at>NOW()) OR EXISTS(SELECT 1 FROM reviews WHERE Movie_ID=?)");$q->execute([$movieId,$movieId,$movieId]);
+                if($q->fetchColumn())throw new RuntimeException('Không thể xóa phim có đơn, ghế đang giữ hoặc đánh giá.');
                 $db->prepare("DELETE FROM showtimes WHERE Movie_ID = ?")->execute([$movieId]);
                 $db->prepare("DELETE FROM movies WHERE Movie_ID = ?")->execute([$movieId]);
+                $db->commit();
                 $this->setFlash('success', 'Đã xóa phim #' . $movieId . '.');
-            } catch (PDOException $e) {
-                $this->setFlash('warning', 'Không thể xóa phim đang có đơn đặt vé.');
+            } catch (Throwable $e) {
+                if($db->inTransaction()) $db->rollBack();
+                $this->setFlash('warning', 'Không thể xóa phim có lịch sử hoặc ghế đang giữ.');
             }
         }
         $this->redirect('admin/index#movie-list-panel');
@@ -810,6 +853,7 @@ class AdminController extends Controller
     public function toggleBannerStatus(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $bannerId = (int)$id;
         $db = Database::getConnection();
         if ($db && $bannerId > 0) {
@@ -822,6 +866,7 @@ class AdminController extends Controller
     public function deleteBanner(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $bannerId = (int)$id;
         $db = Database::getConnection();
         if ($db && $bannerId > 0) {
@@ -854,7 +899,10 @@ class AdminController extends Controller
             $this->redirect('admin/index#promotions-panel');
         }
         $title = trim($_POST['title'] ?? '');
-        $discountPercent = (int)($_POST['discount_percent'] ?? 0);
+        $discountType = ($_POST['discount_type']??'percent')==='fixed'?'fixed':'percent';
+        $discountPercent = (float)($_POST['discount_percent'] ?? 0);
+        $minOrder=max(0,(float)($_POST['min_order']??0)); $maxDiscount=trim((string)($_POST['max_discount']??''))===''?null:max(0,(float)$_POST['max_discount']);
+        $usageLimit=max(1,min(1000000,(int)($_POST['usage_limit']??1000)));
         $startRaw = trim($_POST['start_date'] ?? '') ?: date('Y-m-d');
         $endRaw = trim($_POST['end_date'] ?? '') ?: date('Y-m-d', strtotime('+60 days'));
         $description = trim($_POST['description'] ?? '');
@@ -865,8 +913,8 @@ class AdminController extends Controller
             $this->setFlash('warning', 'Tiêu đề khuyến mãi phải từ 2 đến 200 ký tự.');
             $this->redirect('admin/index#promotions-panel');
         }
-        if ($discountPercent < 1 || $discountPercent > 100) {
-            $this->setFlash('warning', 'Phần trăm giảm giá phải từ 1% đến 100%.');
+        if ($discountPercent < 1 || $discountPercent > ($discountType==='fixed'?10000000:100)) {
+            $this->setFlash('warning', 'Mức giảm không hợp lệ.');
             $this->redirect('admin/index#promotions-panel');
         }
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $startRaw) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endRaw) || $endRaw < $startRaw) {
@@ -888,7 +936,7 @@ class AdminController extends Controller
                     }
                     $fileName = 'promo_' . uniqid('', true) . '.' . $ext;
                     if (move_uploaded_file($_FILES['promo_image']['tmp_name'], $dir . '/' . $fileName)) {
-                        $image = BASE_URL . '/public/images/promotions/' . $fileName;
+                        $image = '/public/images/promotions/' . $fileName;
                     }
                 }
             }
@@ -896,8 +944,8 @@ class AdminController extends Controller
 
         try {
             $stmt = $db->prepare(
-                "INSERT INTO vouchers (Code, Title, Description, Image, Conditions, Notes, Discount_type, Discount_value, Min_order, Start_date, End_date, Usage_limit, Status)
-                 VALUES (:code, :title, :description, :image, :conditions, :notes, 'percent', :discount_value, 0.00, :start_date, :end_date, 1000, 1)"
+                "INSERT INTO vouchers (Code, Title, Description, Image, Conditions, Notes, Discount_type, Discount_value, Min_order, Max_discount, Start_date, End_date, Usage_limit, Status)
+                 VALUES (:code, :title, :description, :image, :conditions, :notes, :discount_type, :discount_value, :min_order, :max_discount, :start_date, :end_date, :usage_limit, 1)"
             );
             $stmt->execute([
                 'code'           => $code,
@@ -907,6 +955,7 @@ class AdminController extends Controller
                 'conditions'     => $conditions !== '' ? $conditions : null,
                 'notes'          => $notes !== '' ? $notes : null,
                 'discount_value' => $discountPercent,
+                'discount_type'=>$discountType,'min_order'=>$minOrder,'max_discount'=>$maxDiscount,'usage_limit'=>$usageLimit,
                 'start_date'     => $startDate,
                 'end_date'       => $endDate,
             ]);
@@ -929,7 +978,7 @@ class AdminController extends Controller
         }
 
         $stmt = $db->prepare(
-            "SELECT Voucher_ID AS id, Code AS code, Title AS title, Discount_value AS discount_percent,
+            "SELECT Voucher_ID AS id, Code AS code, Title AS title, Discount_value AS discount_percent, Discount_type AS discount_type, Min_order AS min_order, Max_discount AS max_discount, Usage_limit AS usage_limit,
                     DATE(Start_date) AS start_date, DATE(End_date) AS end_date,
                     Description AS description, Image AS image, Conditions AS conditions, Notes AS notes,
                     CASE WHEN Status = 1 THEN 'active' ELSE 'inactive' END AS status
@@ -962,9 +1011,12 @@ class AdminController extends Controller
                 $this->redirect('admin/editPromotion/' . $promoId);
             }
 
-            $discountPercent = (int)($_POST['discount_percent'] ?? 0);
-            if ($discountPercent < 1 || $discountPercent > 100) {
-                $this->setFlash('warning', 'Phần trăm giảm giá phải từ 1% đến 100%.');
+            $discountType = ($_POST['discount_type']??'percent')==='fixed'?'fixed':'percent';
+        $discountPercent = (float)($_POST['discount_percent'] ?? 0);
+        $minOrder=max(0,(float)($_POST['min_order']??0)); $maxDiscount=trim((string)($_POST['max_discount']??''))===''?null:max(0,(float)$_POST['max_discount']);
+        $usageLimit=max(1,min(1000000,(int)($_POST['usage_limit']??1000)));
+            if ($discountPercent < 1 || $discountPercent > ($discountType==='fixed'?10000000:100)) {
+                $this->setFlash('warning', 'Mức giảm không hợp lệ.');
                 $this->redirect('admin/editPromotion/' . $promoId);
             }
             $startRaw = trim($_POST['start_date'] ?? '') ?: date('Y-m-d');
@@ -992,7 +1044,7 @@ class AdminController extends Controller
                         }
                         $fileName = 'promo_' . uniqid('', true) . '.' . $ext;
                         if (move_uploaded_file($_FILES['promo_image']['tmp_name'], $dir . '/' . $fileName)) {
-                            $image = BASE_URL . '/public/images/promotions/' . $fileName;
+                            $image = '/public/images/promotions/' . $fileName;
                         }
                     }
                 }
@@ -1001,7 +1053,7 @@ class AdminController extends Controller
             try {
                 $upd = $db->prepare(
                     "UPDATE vouchers
-                     SET Code = :code, Title = :title, Discount_value = :discount_value,
+                     SET Code = :code, Title = :title, Discount_type=:discount_type, Discount_value = :discount_value, Min_order=:min_order, Max_discount=:max_discount, Usage_limit=:usage_limit,
                          Start_date = :start_date, End_date = :end_date, Description = :description,
                          Image = :image, Conditions = :conditions, Notes = :notes, Status = :status
                      WHERE Voucher_ID = :id"
@@ -1010,6 +1062,7 @@ class AdminController extends Controller
                     'code'           => $code,
                     'title'          => $title,
                     'discount_value' => $discountPercent,
+                'discount_type'=>$discountType,'min_order'=>$minOrder,'max_discount'=>$maxDiscount,'usage_limit'=>$usageLimit,
                     'start_date'     => $startDate,
                     'end_date'       => $endDate,
                     'description'    => $description,
@@ -1038,11 +1091,12 @@ class AdminController extends Controller
     public function deletePromotion(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $promoId = (int)$id;
         $db = Database::getConnection();
         if ($db && $promoId > 0) {
-            $db->prepare("DELETE FROM vouchers WHERE Voucher_ID = ?")->execute([$promoId]);
-            $this->setFlash('success', 'Đã xóa khuyến mãi #' . $promoId . '.');
+            $db->prepare("UPDATE vouchers SET Status=0 WHERE Voucher_ID = ?")->execute([$promoId]);
+            $this->setFlash('success', 'Đã ngừng khuyến mãi #' . $promoId . '.');
         }
         $this->redirect('admin/index#promotions-panel');
     }
@@ -1216,6 +1270,7 @@ class AdminController extends Controller
     public function toggleProductStatus(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $productId = (int)$id;
         $db = Database::getConnection();
         if ($db && $productId > 0) {
@@ -1228,6 +1283,7 @@ class AdminController extends Controller
     public function deleteProduct(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $productId = (int)$id;
         $db = Database::getConnection();
         if ($db && $productId > 0) {
@@ -1257,7 +1313,7 @@ class AdminController extends Controller
                 }
                 $fileName = 'member_' . uniqid('', true) . '.' . $ext;
                 if (move_uploaded_file($_FILES['card_image']['tmp_name'], $dir . '/' . $fileName)) {
-                    return BASE_URL . '/public/images/membership/' . $fileName;
+                    return '/public/images/membership/' . $fileName;
                 }
             }
         }
@@ -1284,6 +1340,7 @@ class AdminController extends Controller
         $foodDiscount = (int)($_POST['food_discount'] ?? 10);
         $ticketDiscount = (int)($_POST['ticket_discount'] ?? 5);
         $minPoints = max(0, (int)($_POST['min_points'] ?? 0));
+        $minSpending = max(0, min(99999999999, (int)($_POST['min_spending'] ?? 0)));
         $conditionText = trim($_POST['condition_text'] ?? '');
         $benefits = trim($_POST['benefits'] ?? '');
         $sortOrder = max(1, (int)($_POST['sort_order'] ?? 1));
@@ -1308,8 +1365,8 @@ class AdminController extends Controller
         $image = $this->handleMembershipImageUpload(null);
         try {
             $stmt = $db->prepare(
-                "INSERT INTO membership_cards (Tier_code, Name, Subtitle, Ticket_price, Food_discount, Ticket_discount, Min_points, Condition_text, Benefits, Card_image, Status, Sort_order)
-                 VALUES (:code, :name, :subtitle, :price, :fdisc, :tdisc, :points, :cond, :ben, :img, 1, :ord)"
+                "INSERT INTO membership_cards (Tier_code, Name, Subtitle, Ticket_price, Food_discount, Ticket_discount, Min_points, Min_spending, Condition_text, Benefits, Card_image, Status, Sort_order)
+                 VALUES (:code, :name, :subtitle, :price, :fdisc, :tdisc, :points, :spending, :cond, :ben, :img, 1, :ord)"
             );
             $stmt->execute([
                 'code'     => $tierCode,
@@ -1319,6 +1376,7 @@ class AdminController extends Controller
                 'fdisc'    => $foodDiscount,
                 'tdisc'    => $ticketDiscount,
                 'points'   => $minPoints,
+                    'spending' => $minSpending,
                 'cond'     => $conditionText !== '' ? $conditionText : null,
                 'ben'      => $benefits !== '' ? $benefits : null,
                 'img'      => $image,
@@ -1344,7 +1402,7 @@ class AdminController extends Controller
         $stmt = $db->prepare(
             "SELECT Card_ID AS id, Tier_code AS tier_code, Name AS name, Subtitle AS subtitle,
                     Ticket_price AS ticket_price, Food_discount AS food_discount,
-                    Ticket_discount AS ticket_discount, Min_points AS min_points,
+                    Ticket_discount AS ticket_discount, Min_points AS min_points, Min_spending AS min_spending,
                     Condition_text AS condition_text, Benefits AS benefits,
                     Card_image AS card_image, Status AS status, Sort_order AS sort_order
              FROM membership_cards WHERE Card_ID = ? LIMIT 1"
@@ -1369,6 +1427,7 @@ class AdminController extends Controller
             $foodDiscount = (int)($_POST['food_discount'] ?? 10);
             $ticketDiscount = (int)($_POST['ticket_discount'] ?? 5);
             $minPoints = max(0, (int)($_POST['min_points'] ?? 0));
+        $minSpending = max(0, min(99999999999, (int)($_POST['min_spending'] ?? 0)));
             $conditionText = trim($_POST['condition_text'] ?? '');
             $benefits = trim($_POST['benefits'] ?? '');
             $status = (int)($_POST['status'] ?? 1) === 1 ? 1 : 0;
@@ -1384,7 +1443,7 @@ class AdminController extends Controller
                 $upd = $db->prepare(
                     "UPDATE membership_cards
                      SET Tier_code = :code, Name = :name, Subtitle = :subtitle, Ticket_price = :price,
-                         Food_discount = :fdisc, Ticket_discount = :tdisc, Min_points = :points,
+                         Food_discount = :fdisc, Ticket_discount = :tdisc, Min_points = :points, Min_spending = :spending,
                          Condition_text = :cond, Benefits = :ben, Card_image = :img, Status = :status, Sort_order = :ord
                      WHERE Card_ID = :id"
                 );
@@ -1396,6 +1455,7 @@ class AdminController extends Controller
                     'fdisc'    => max(0, min(100, $foodDiscount)),
                     'tdisc'    => max(0, min(100, $ticketDiscount)),
                     'points'   => $minPoints,
+                    'spending' => $minSpending,
                     'cond'     => $conditionText !== '' ? $conditionText : null,
                     'ben'      => $benefits !== '' ? $benefits : null,
                     'img'      => $image,
@@ -1422,6 +1482,7 @@ class AdminController extends Controller
     public function toggleMembershipStatus(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $cardId = (int)$id;
         $db = Database::getConnection();
         if ($db && $cardId > 0) {
@@ -1434,6 +1495,7 @@ class AdminController extends Controller
     public function deleteMembership(string $id = '0'): void
     {
         $this->requireAdmin();
+        $this->requireMutation();
         $cardId = (int)$id;
         $db = Database::getConnection();
         if ($db && $cardId > 0) {

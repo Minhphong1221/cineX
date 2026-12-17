@@ -6,8 +6,8 @@
       <span class="mp-kicker">C'MEMBER &bull; CINEX PARKCITY HÀ NỘI</span>
       <h1 class="mp-hero-title">ĐĂNG KÝ THÀNH VIÊN</h1>
       <p class="mp-hero-desc">
-        Trở thành thành viên <strong>CineX</strong> để tận hưởng đặc quyền giá vé ưu đãi chỉ từ <strong>45.000đ</strong>,
-        giảm giá bắp nước lên đến <strong>15%</strong>, tích điểm đổi quà và nhận vé miễn phí tuần sinh nhật!
+        Trở thành thành viên <strong>CineX</strong> để tận hưởng đặc quyền giá vé ưu đãi theo hạng,
+        ưu đãi vé và bắp nước theo hạng thành viên, tự động nâng hạng theo chi tiêu.
       </p>
       <div class="mp-hero-actions">
         <?php if (!empty($_SESSION['user'])): ?>
@@ -49,9 +49,7 @@
             <div class="mp-tier-visual">
               <?php if (!empty($card['card_image'])): ?>
                 <?php
-                  $cImg = str_starts_with($card['card_image'], 'http')
-                    ? $card['card_image']
-                    : BASE_URL . $card['card_image'];
+                  $cImg = assetUrl($card['card_image']);
                 ?>
                 <img src="<?= htmlspecialchars($cImg) ?>" alt="<?= htmlspecialchars($card['name']) ?>" class="mp-card-photo">
               <?php else: ?>
@@ -80,8 +78,8 @@
               <div class="mp-tier-pills">
                 <span class="mp-pill"><i class="fa-solid fa-ticket"></i> Vé thành viên: <strong><?= number_format((float)$card['ticket_price'], 0, ',', '.') ?> VNĐ</strong></span>
                 <span class="mp-pill"><i class="fa-solid fa-cup-straw"></i> Giảm bắp nước: <strong><?= (int)$card['food_discount'] ?>%</strong></span>
-                <?php if ((int)$card['min_points'] > 0): ?>
-                  <span class="mp-pill"><i class="fa-solid fa-star"></i> Mốc nâng hạng: <strong><?= number_format((int)$card['min_points'], 0, ',', '.') ?> điểm</strong></span>
+                <?php if ((float)$card['min_spending'] > 0): ?>
+                  <span class="mp-pill"><i class="fa-solid fa-star"></i> Mốc nâng hạng: <strong><?= number_format((float)$card['min_spending'], 0, ',', '.') ?>đ</strong></span>
                 <?php endif; ?>
               </div>
 
@@ -119,17 +117,17 @@
       <div class="mp-guide-card">
         <i class="fa-solid fa-ticket-simple"></i>
         <h4>Đặt vé thành viên siêu hời</h4>
-        <p>Chọn loại vé <strong>GIÁ VÉ THÀNH VIÊN (45.000đ)</strong> trực tiếp tại Bước 2 khi đặt vé phim online hoặc xuất trình tài khoản tại quầy.</p>
+        <p>Chọn loại vé <strong>GIÁ VÉ THÀNH VIÊN</strong> trực tiếp tại Bước 2 khi đặt vé phim online hoặc xuất trình tài khoản tại quầy.</p>
       </div>
       <div class="mp-guide-card">
         <i class="fa-solid fa-gift"></i>
-        <h4>Quà tặng tuần sinh nhật</h4>
-        <p>Tự động nhận vé xem phim 2D miễn phí và combo bắp nước hấp dẫn trong tuần sinh nhật (tính từ Thứ Hai đến Chủ Nhật).</p>
+        <h4>Ưu đãi theo hạng</h4>
+        <p>Giá vé và giảm giá bắp nước dựa trên hạng thành viên đang hoạt động.</p>
       </div>
       <div class="mp-guide-card">
         <i class="fa-solid fa-crown"></i>
-        <h4>Tích điểm nâng hạng tự động</h4>
-        <p>Mọi giao dịch đặt vé &amp; bắp nước đều được cộng dồn tự động để nâng hạng từ <strong>C'Friend</strong> lên <strong>C'VIP</strong>.</p>
+        <h4>Nâng hạng tự động</h4>
+        <p>Tổng chi tiêu đơn đã thanh toán, chưa hủy, quyết định hạng thành viên tự động.</p>
       </div>
     </div>
   </div>

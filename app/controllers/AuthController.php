@@ -49,6 +49,7 @@ class AuthController extends Controller
                                 'email'            => $user['email'],
                                 'phone'            => $user['phone'],
                                 'role'             => $user['role'],
+                                'session_version' => (int)$user['session_version'],
                                 'tier_name'        => $user['tier_name'] ?? 'C-Friend',
                                 'discount_percent' => (int)($user['discount_percent'] ?? 0),
                                 'total_spending'   => (float)($user['total_spending'] ?? 0),
@@ -59,6 +60,7 @@ class AuthController extends Controller
                             if ($redirectTo !== '') {
                                 $this->redirect($redirectTo);
                             }
+                            if ($user['role'] === 'staff') { $this->redirect('operations/orders'); }
                             if ($user['role'] === 'admin') {
                                 $this->redirect('admin/index');
                             }
@@ -115,7 +117,7 @@ class AuthController extends Controller
                 }
                 if ($old['birth_date'] !== '') {
                     $bTs = strtotime($old['birth_date']);
-                    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $old['birth_date']) || !$bTs || $bTs > time() || $bTs < strtotime('1920-01-01')) {
+                    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $old['birth_date']) || !$bTs || date('Y-m-d',$bTs)!==$old['birth_date'] || $bTs > time() || $bTs < strtotime('1920-01-01')) {
                         $errors[] = 'Ngày sinh không hợp lệ.';
                     }
                 }
@@ -191,7 +193,7 @@ class AuthController extends Controller
                     }
                     if ($birthDate !== '') {
                         $bTs = strtotime($birthDate);
-                        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $birthDate) || !$bTs || $bTs > time() || $bTs < strtotime('1920-01-01')) {
+                        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $birthDate) || !$bTs || date('Y-m-d',$bTs)!==$birthDate || $bTs > time() || $bTs < strtotime('1920-01-01')) {
                             $errors[] = 'Ngày sinh không hợp lệ.';
                         }
                     }
@@ -225,6 +227,7 @@ class AuthController extends Controller
                         $errors[] = 'Xác nhận mật khẩu mới không khớp.';
                     } else {
                         $userModel->updatePassword($_SESSION['user']['id'], $newPass);
+                        $_SESSION['user']['session_version']=(int)$_SESSION['user']['session_version']+1;
                         $this->setFlash('success', 'Đổi mật khẩu thành công!');
                         $this->redirect('auth/profile');
                     }
@@ -233,11 +236,7 @@ class AuthController extends Controller
         }
 
         $db = Database::getConnection();
-        $tiers = [
-            ['id' => 1, 'name' => 'C-Friend', 'spending_min' => 0, 'spending_max' => 1999999, 'discount_percent' => 5, 'description' => 'Thành viên mới CineX - Tích điểm đổi quà & ưu đãi vé HSSV'],
-            ['id' => 2, 'name' => 'C-VIP', 'spending_min' => 2000000, 'spending_max' => 9999999, 'discount_percent' => 10, 'description' => 'Thành viên VIP - Giảm giá bắp nước 10% & quà sinh nhật'],
-            ['id' => 3, 'name' => 'C-Diamond', 'spending_min' => 10000000, 'spending_max' => null, 'discount_percent' => 15, 'description' => 'Thành viên Kim Cương - Ưu tiên chọn ghế & giảm 15%'],
-        ];
+        $tiers = $db ? Pricing::tiers($db) : [];
         $bookings = [];
         if ($db) {
             $bStmt = $db->prepare(
@@ -277,6 +276,8 @@ class AuthController extends Controller
 
     public function logout(): void
     {
+        if($_SERVER['REQUEST_METHOD']!=='POST' || !$this->verifyCsrf($_POST['csrf_token']??null)) {http_response_code(403);echo 'Yêu cầu không hợp lệ.';return;}
+        SessionGuard::clear(Database::getConnection());
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();

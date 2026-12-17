@@ -13,7 +13,7 @@ class Cinema extends Model
         }
         return $this->db->query(
             "SELECT Cinema_ID AS id, Name AS name, Address AS address, Phone AS phone, Status AS status
-             FROM cinemas WHERE Status = 1 ORDER BY Cinema_ID ASC LIMIT 1"
+             FROM cinemas WHERE Status = 1 ORDER BY Cinema_ID ASC"
         )->fetchAll();
     }
 

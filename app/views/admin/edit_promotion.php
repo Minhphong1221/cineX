@@ -33,8 +33,10 @@
         </div>
 
         <div class="form-group">
-          <label for="pDiscount">Giảm giá (%)</label>
-          <input type="number" id="pDiscount" name="discount_percent" class="form-control" value="<?= (int)($promo['discount_percent'] ?? 0) ?>" min="0" max="100">
+          <label for="pDiscount">Loại giảm và giá trị</label><select name="discount_type" class="form-control"><option value="percent">Phần trăm (%)</option><option value="fixed" <?= ($promo['discount_type']??'')==='fixed'?'selected':'' ?>>Số tiền (VNĐ)</option></select><input type="number" id="pDiscount" name="discount_percent" class="form-control" min="0" step="1" value="<?= htmlspecialchars((string)($promo['discount_percent'] ?? 20)) ?>" required>
+<label>Đơn tối thiểu (VNĐ)</label><input class="form-control" type="number" name="min_order" min="0" value="<?= htmlspecialchars((string)($promo['min_order'] ?? 0)) ?>">
+<label>Giảm tối đa (để trống nếu không giới hạn)</label><input class="form-control" type="number" name="max_discount" min="0" value="<?= htmlspecialchars((string)($promo['max_discount'] ?? '')) ?>">
+<label>Số lượt sử dụng</label><input class="form-control" type="number" name="usage_limit" min="1" value="<?= htmlspecialchars((string)($promo['usage_limit'] ?? 1000)) ?>">
         </div>
 
         <div class="form-group">
@@ -61,7 +63,7 @@
           <input type="file" id="pImage" name="promo_image" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
           <?php if (!empty($promo['image'])): ?>
             <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
-              <img src="<?= htmlspecialchars($promo['image']) ?>" alt="" class="admin-thumb" style="width:72px; height:44px;">
+              <img src="<?= htmlspecialchars(assetUrl($promo['image'])) ?>" alt="" class="admin-thumb" style="width:72px; height:44px;">
               <span style="font-size:0.78rem; color:var(--text-muted);">Ảnh hiện tại</span>
             </div>
           <?php endif; ?>

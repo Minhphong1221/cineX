@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Josefin+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="<?= BASE_URL ?>/public/css/style.css?v=<?= @filemtime(ROOT_PATH . '/public/css/style.css') ?: time() ?>">
+<link rel="stylesheet" href="<?= BASE_URL ?>/public/css/operations.css?v=<?= @filemtime(ROOT_PATH . '/public/css/operations.css') ?: time() ?>">
 </head>
 <body class="admin-body">
   <div class="admin-shell">
@@ -24,6 +25,7 @@
       </div>
 
       <nav class="admin-nav">
+        <?php if (($_SESSION['user']['role']??'')==='admin'): ?>
         <a href="<?= BASE_URL ?>/admin/index" class="admin-nav-item active">
           <i class="fa-solid fa-gauge-high"></i>
           <span>Tổng quan</span>
@@ -60,6 +62,14 @@
           <i class="fa-solid fa-images"></i>
           <span>Quản lý Banner</span>
         </a>
+        <a href="<?= BASE_URL ?>/operations/genres" class="admin-nav-item"><i class="fa-solid fa-list"></i><span>Thể loại phim</span></a>
+        <a href="<?= BASE_URL ?>/operations/rooms" class="admin-nav-item"><i class="fa-solid fa-chair"></i><span>Phòng chiếu</span></a>
+        <a href="<?= BASE_URL ?>/operations/showtimes" class="admin-nav-item"><i class="fa-solid fa-calendar"></i><span>Suất chiếu</span></a>
+        <a href="<?= BASE_URL ?>/operations/staff" class="admin-nav-item"><i class="fa-solid fa-user-gear"></i><span>Phân quyền nhân viên</span></a>
+        <a href="<?= BASE_URL ?>/operations/reviews" class="admin-nav-item"><i class="fa-solid fa-star"></i><span>Đánh giá phim</span></a>
+        <?php endif; ?>
+        <a href="<?= BASE_URL ?>/operations/orders" class="admin-nav-item"><i class="fa-solid fa-receipt"></i><span>Quản lý đơn vé</span></a>
+        <a href="<?= BASE_URL ?>/operations/checkin" class="admin-nav-item"><i class="fa-solid fa-qrcode"></i><span>Kiểm tra QR</span></a>
       </nav>
 
       <div class="admin-sidebar-foot">
@@ -67,10 +77,7 @@
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
           <span>Xem trang web</span>
         </a>
-        <a href="<?= BASE_URL ?>/auth/logout" class="admin-nav-item logout">
-          <i class="fa-solid fa-right-from-bracket"></i>
-          <span>Đăng xuất</span>
-        </a>
+        <form method="POST" action="<?= BASE_URL ?>/auth/logout"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']??'') ?>"><button type="submit" class="admin-nav-item logout ops-logout"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Đăng xuất</span></button></form>
       </div>
     </aside>
 
