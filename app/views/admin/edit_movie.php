@@ -46,9 +46,7 @@
           <label for="mFormat">Định dạng</label>
           <?php $curFormat = $movie['format'] ?? '2D'; ?>
           <select id="mFormat" name="format" class="form-control">
-            <option value="2D" <?= $curFormat === '2D' ? 'selected' : '' ?>>2D</option>
-            <option value="3D" <?= $curFormat === '3D' ? 'selected' : '' ?>>3D</option>
-            <option value="2D/IMAX" <?= $curFormat === '2D/IMAX' ? 'selected' : '' ?>>2D/IMAX</option>
+            <?php foreach(MovieFormats::SCHEDULE as $fmt): ?><option value="<?= htmlspecialchars($fmt) ?>" <?= $curFormat===$fmt?'selected':'' ?>><?= htmlspecialchars($fmt) ?></option><?php endforeach; ?>
           </select>
         </div>
 
@@ -98,7 +96,7 @@
           <input type="file" id="mImageFile" name="poster_file" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
           <?php if (!empty($movie['image'])): ?>
             <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
-              <img src="<?= htmlspecialchars($movie['image']) ?>" alt="" class="admin-thumb">
+              <img src="<?= htmlspecialchars(assetUrl($movie['image'])) ?>" alt="" class="admin-thumb">
               <span style="font-size:0.78rem; color:var(--text-muted);">Ảnh hiện tại</span>
             </div>
           <?php endif; ?>
@@ -135,7 +133,7 @@
 
         <div class="form-group span-2">
           <label for="mEndDate">Ngày kết thúc / Hết hạn *</label>
-          <input type="date" id="mEndDate" name="end_date" class="form-control" value="<?= htmlspecialchars($movie['end_date'] ?? date('Y-m-d', strtotime('+30 days'))) ?>" required>
+          <input type="date" id="mEndDate" name="end_date" class="form-control" value="<?= htmlspecialchars($movie['end_date'] ?? '') ?>">
           <small style="color:var(--text-muted); font-size:0.74rem;">Qua ngày này phim tự động ẩn khỏi trang chủ</small>
         </div>
 
@@ -259,7 +257,7 @@
               2 => ['09:30', '14:55', '20:00'],
             ];
           ?>
-          <div class="room-schedule-list">
+          <label style="display:block;margin:12px 0"><input type="checkbox" name="replace_schedule" value="1"> Thay lịch tương lai chưa có đơn hoặc giữ ghế (không chọn để giữ lịch cũ)</label><div class="room-schedule-list">
             <?php foreach (($rooms ?? []) as $rIdx => $rm): ?>
               <?php
                 $rid = (int)$rm['id'];

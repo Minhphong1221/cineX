@@ -69,7 +69,7 @@
           <input type="file" id="prImage" name="product_image" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
           <?php if (!empty($product['image'])): ?>
             <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
-              <img src="<?= htmlspecialchars($product['image']) ?>" alt="" class="admin-thumb" style="width:54px; height:54px; background:#fff; padding:2px;">
+              <img src="<?= htmlspecialchars(assetUrl($product['image'])) ?>" alt="" class="admin-thumb" style="width:54px; height:54px; background:#fff; padding:2px;">
               <span style="font-size:0.78rem; color:var(--text-muted);">Ảnh hiện tại</span>
             </div>
           <?php endif; ?>

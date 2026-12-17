@@ -37,7 +37,7 @@
           <h2 class="member-tier-name">
             <i class="fa-solid fa-crown"></i> <?= htmlspecialchars($currentTierName) ?>
           </h2>
-          <p class="member-tier-perk">Đặc quyền: <strong>Giảm <?= $currentDiscount ?>%</strong> vé &amp; combo bắp nước</p>
+          <p class="member-tier-perk">Đặc quyền: <strong>Giảm <?= $currentDiscount ?>%</strong> vé; giảm <strong><?= (int)($user['food_discount']??0) ?>%</strong> bắp nước</p>
         </div>
         <div class="member-spending-box">
           <span>Tổng chi tiêu tích lũy</span>
@@ -172,7 +172,7 @@
             <tbody>
               <?php foreach ($bookings as $bk): ?>
                 <tr>
-                  <td><strong><?= htmlspecialchars($bk['booking_code'] ?: ('CX-' . $bk['id'])) ?></strong></td>
+                  <td><strong><?= htmlspecialchars($bk['booking_code'] ?: ('CX-' . $bk['id'])) ?></strong><?php if($bk['status']==='confirmed'): ?><br><a href="<?= BASE_URL ?>/booking/ticket/<?= (int)$bk['id'] ?>" class="btn-cinx-outline btn-sm">Xem / In vé</a><?php endif; ?></td>
                   <td>
                     <strong><?= htmlspecialchars($bk['movie_title'] ?: 'Vé xem phim') ?></strong>
                     <div style="font-size:0.76rem; color:var(--text-muted);"><?= htmlspecialchars($bk['cinema_name'] ?: '') ?></div>

@@ -1,7 +1,7 @@
 <?php require_once ROOT_PATH . '/app/views/layouts/header.php'; ?>
 
 <section class="auth-page auth-cinestar-bg">
-  <div class="cinx-container">
+  <div class="cinx-container auth-layout">
     <div class="auth-shell">
       <div class="auth-tabs">
         <a href="<?= BASE_URL ?>/auth/login" class="auth-tab">ĐĂNG NHẬP</a>
@@ -38,12 +38,6 @@
             <label for="phone">Số điện thoại <span class="req">*</span></label>
             <input type="tel" id="phone" name="phone" class="form-control form-control-light"
                    value="<?= htmlspecialchars($old['phone'] ?? '') ?>" placeholder="Số điện thoại" required>
-          </div>
-
-          <div class="form-group">
-            <label for="username">Tên đăng nhập <span class="req">*</span></label>
-            <input type="text" id="username" name="username" class="form-control form-control-light"
-                   value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" placeholder="Tên đăng nhập" required>
           </div>
 
           <div class="form-group">
@@ -94,6 +88,7 @@
         </form>
       </div>
     </div>
+    <?php require ROOT_PATH . '/app/views/auth/_banner.php'; ?>
   </div>
 </section>
 

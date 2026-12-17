@@ -4,7 +4,7 @@
   <div class="cinx-container" style="margin-top: 16px;">
     <div class="alert-box" style="background: rgba(243, 234, 40, 0.12); border-color: rgba(243, 234, 40, 0.4); color: #fef08a;">
       <i class="fa-solid fa-database"></i>
-      <strong>Chế độ xem trước giao diện:</strong> Chưa kết nối được MySQL database <code>CineX</code>. Hãy import file <code>database/cinx.sql</code> vào phpMyAdmin để kích hoạt đầy đủ Đăng ký / Đăng nhập.
+      <strong>Chế độ xem trước giao diện:</strong> Chưa kết nối được MySQL database <code>CineX</code>. Hãy import file <code>database/cinex.sql</code> vào phpMyAdmin để kích hoạt đầy đủ Đăng ký / Đăng nhập.
     </div>
   </div>
 <?php endif; ?>
@@ -18,7 +18,7 @@
           $heroSlides = $banners ?? [];
           foreach ($heroSlides as $idx => $slide):
             $imgRaw = $slide['image'] ?? '';
-            $imgSrc = str_starts_with($imgRaw, 'http') ? $imgRaw : BASE_URL . $imgRaw;
+            $imgSrc = assetUrl($imgRaw);
             $linkHref = !empty($slide['link_url']) ? $slide['link_url'] : '#promotions';
         ?>
           <a href="<?= htmlspecialchars($linkHref) ?>" class="hero-slide <?= $idx === 0 ? 'active' : '' ?>">
@@ -58,36 +58,67 @@
 
       <select class="qb-select" name="date" id="qbDate">
         <option value="">2. Chọn Ngày</option>
-        <?php
-          $qbDays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-          for ($d = 0; $d < 10; $d++):
-            $tsQb = strtotime('+' . $d . ' days');
-            $lbl = $d === 0 ? 'Hôm nay' : ($d === 1 ? 'Ngày mai' : $qbDays[(int)date('w', $tsQb)]);
-        ?>
-          <option value="<?= date('Y-m-d', $tsQb) ?>"><?= $lbl ?> (<?= date('d/m', $tsQb) ?>)</option>
-        <?php endfor; ?>
       </select>
-
       <select class="qb-select" name="showtime" id="qbShowtime">
         <option value="">3. Chọn Suất</option>
-        <option value="10:15">10:15 - 2D Phụ đề</option>
-        <option value="14:55">14:55 - 2D Phụ đề</option>
-        <option value="18:30">18:30 - 2D Phụ đề</option>
-        <option value="21:15">21:15 - 2D Phụ đề</option>
       </select>
-
+      <script type="application/json" id="quickShowtimes"><?= json_encode($quickShowtimes ?? [],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE) ?></script>
       <button type="button" class="btn-cinx-purple qb-submit" id="qbSubmitBtn" data-detail-base="<?= BASE_URL ?>/movie/detail/">ĐẶT NGAY</button>
     </form>
   </div>
 </section>
 
+<section class="cinx-container movie-filter-bar" aria-label="Lọc phim">
+  <form class="movie-filter-panel" method="GET" action="<?= BASE_URL ?>/home/index#search-results">
+    <label class="movie-filter-field">
+      <span class="movie-filter-label">Tìm kiếm</span>
+      <span class="movie-filter-control movie-filter-search">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" name="q" placeholder="Tìm kiếm phim" value="<?= htmlspecialchars($keyword??'') ?>" autocomplete="off">
+      </span>
+    </label>
+    <label class="movie-filter-field">
+      <span class="movie-filter-label">Thể loại</span>
+      <span class="movie-filter-control movie-filter-select">
+        <select name="genre">
+          <option value="">Tất cả thể loại</option>
+          <?php foreach($genres as $g): ?>
+            <option value="<?= (int)$g['id'] ?>" <?= ((int)$selectedGenre===(int)$g['id'])?'selected':'' ?>><?= htmlspecialchars($g['name']) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </span>
+    </label>
+    <label class="movie-filter-field">
+      <span class="movie-filter-label">Định dạng phim</span>
+      <span class="movie-filter-control movie-filter-select">
+        <select name="format">
+          <option value="">Tất cả định dạng</option>
+          <?php foreach($formats as $fmt): ?>
+            <option value="<?= htmlspecialchars($fmt) ?>" <?= $selectedFormat===$fmt?'selected':'' ?>><?= htmlspecialchars($fmt) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </span>
+    </label>
+    <label class="movie-filter-field">
+      <span class="movie-filter-label">Sắp xếp</span>
+      <span class="movie-filter-control movie-filter-select">
+        <select name="sort">
+          <?php foreach([''=>'Sắp xếp mặc định','az'=>'Tên phim A–Z','za'=>'Tên phim Z–A','price_asc'=>'Giá tăng dần','price_desc'=>'Giá giảm dần','rating'=>'Đánh giá cao nhất'] as $key=>$label): ?>
+            <option value="<?= htmlspecialchars($key) ?>" <?= $selectedSort===$key?'selected':'' ?>><?= htmlspecialchars($label) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </span>
+    </label>
+    <button type="submit" class="btn-cinx-yellow movie-filter-submit"><i class="fa-solid fa-filter" aria-hidden="true"></i> LỌC PHIM</button>
+  </form>
+</section>
 <?php if ($isFiltering): ?>
   <!-- KẾT QUẢ TÌM KIẾM -->
-  <section class="cinx-section">
+  <section class="cinx-section" id="search-results">
     <div class="cinx-container">
       <div class="section-header">
         <h2 class="section-title">KẾT QUẢ TÌM KIẾM (<?= count($searchResults) ?>)</h2>
-        <a href="<?= BASE_URL ?>/home/index" class="btn-cinx-outline btn-sm">XÓA TÌM KIẾM</a>
+        <a href="<?= BASE_URL ?>/home/index" class="btn-cinx-outline btn-sm">XÓA BỘ LỌC</a>
       </div>
       <?php if (empty($searchResults)): ?>
         <p style="color: var(--text-muted);">Không tìm thấy bộ phim nào phù hợp với bộ lọc của bạn.</p>
@@ -132,6 +163,13 @@
   </div>
 </section>
 
+<section class="cinx-section" id="top-movies"><div class="cinx-container">
+<div class="section-header"><h2 class="section-title">TOP 10 PHIM BÁN CHẠY</h2></div>
+<?php if(empty($topMovies)): ?><div class="no-schedule-box">Chưa có phim bán vé thành công. Bảng xếp hạng sẽ tự động cập nhật sau khi có đơn.</div>
+<?php else: ?><div class="top-movies-grid"><?php foreach($topMovies as $i=>$top): ?>
+<a class="top-movie" href="<?= BASE_URL ?>/movie/detail/<?= (int)$top['id'] ?>"><img src="<?= htmlspecialchars(assetUrl($top['image'])) ?>" alt="<?= htmlspecialchars($top['title']) ?>" loading="lazy">
+<span class="top-rank"><?= $i+1 ?></span><div><h3><?= htmlspecialchars($top['title']) ?></h3><p><?= (int)$top['sold'] ?> vé đã bán</p><strong><?= number_format((float)$top['revenue'],0,',','.') ?>đ doanh thu vé trước giảm giá</strong></div></a>
+<?php endforeach; ?></div><?php endif; ?></div></section>
 <!-- 5. PHIM SẮP CHIẾU -->
 <section class="cinx-section" id="coming-soon">
   <div class="cinx-container">
@@ -178,7 +216,7 @@
         <?php foreach ($promotions as $promo): ?>
           <a href="<?= BASE_URL ?>/promotion/index" class="promo-banner-card">
             <?php if (!empty($promo['image'])): ?>
-              <img src="<?= htmlspecialchars($promo['image']) ?>" alt="<?= htmlspecialchars($promo['title']) ?>" loading="lazy">
+              <img src="<?= htmlspecialchars(assetUrl($promo['image'])) ?>" alt="<?= htmlspecialchars($promo['title']) ?>" loading="lazy">
             <?php else: ?>
               <div class="promo-banner-fallback">
                 <span class="promo-code">MÃ: <?= htmlspecialchars($promo['code'] ?? 'CINEX') ?></span>

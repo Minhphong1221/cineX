@@ -26,6 +26,7 @@ class Database
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,
             ]);
+            self::$instance->exec("SET time_zone = '+07:00'");
             return self::$instance;
         } catch (PDOException $e) {
             error_log('Database Connection Error: ' . $e->getMessage());

@@ -104,109 +104,26 @@ document.addEventListener('DOMContentLoaded', () => {
   if (prevBtn) prevBtn.addEventListener('click', () => goToSlide(currentSlide - 1));
   if (nextBtn) nextBtn.addEventListener('click', () => goToSlide(currentSlide + 1));
 
-  // Custom dropdown menu trắng & chọn tuần tự 1 -> 2 -> 3 -> 4 cho thanh Đặt Vé Nhanh
-  const qbSelects = Array.from(document.querySelectorAll('.quick-booking-bar select.qb-select'));
-  const qbWrappers = [];
-  const qbSubmitBtn = document.getElementById('qbSubmitBtn');
-
-  function syncQuickBookingOrder() {
-    if (!qbSelects.length) return;
-    let prevFilled = true;
-    qbSelects.forEach((sel, i) => {
-      const wrap = qbWrappers[i];
-      const trig = wrap.querySelector('.qb-custom-trigger');
-      const hasVal = sel.value !== '';
-
-      wrap.classList.toggle('is-disabled', !prevFilled);
-      if (!prevFilled && hasVal) {
-        sel.value = '';
-        trig.textContent = sel.options[0]?.text || '';
-        wrap.querySelectorAll('.qb-custom-option').forEach((o) => o.classList.remove('selected'));
-      }
-      wrap.classList.toggle('has-value', prevFilled && sel.value !== '');
-      prevFilled = prevFilled && sel.value !== '';
+  // Quick booking uses available showtimes from database.
+  const qbMovie=document.getElementById('qbMovie'), qbDate=document.getElementById('qbDate'), qbShowtime=document.getElementById('qbShowtime'), qbSubmitBtn=document.getElementById('qbSubmitBtn');
+  if(qbMovie && qbDate && qbShowtime && qbSubmitBtn){
+    const available=JSON.parse(document.getElementById('quickShowtimes')?.textContent||'[]');
+    const reset=(select,placeholder)=>{select.replaceChildren(new Option(placeholder,''));};
+    const sync=()=>{qbDate.disabled=!qbMovie.value;qbShowtime.disabled=!qbDate.value;qbSubmitBtn.disabled=!qbShowtime.value;};
+    qbMovie.addEventListener('change',()=>{
+      reset(qbDate,'2. Chọn Ngày');reset(qbShowtime,'3. Chọn Suất');
+      const days=[...new Set(available.filter(s=>String(s.movie)===qbMovie.value).map(s=>s.day))];
+      for(const day of days)qbDate.add(new Option(day.split('-').reverse().join('/'),day));
+      sync();
     });
-
-    if (qbSubmitBtn) {
-      const allReady = qbSelects.every((s) => s.value !== '');
-      qbSubmitBtn.classList.toggle('is-ready', allReady);
-    }
-  }
-
-  qbSelects.forEach((select, index) => {
-    const wrapper = document.createElement('div');
-    wrapper.className = 'qb-custom-select';
-    select.parentNode.insertBefore(wrapper, select);
-    wrapper.appendChild(select);
-    select.style.display = 'none';
-
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'qb-custom-trigger';
-    trigger.textContent = select.options[select.selectedIndex]?.text || '';
-    wrapper.appendChild(trigger);
-
-    const menu = document.createElement('div');
-    menu.className = 'qb-custom-menu';
-    Array.from(select.options).forEach((opt, idx) => {
-      if (idx === 0 && opt.value === '') return;
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'qb-custom-option' + (opt.selected ? ' selected' : '');
-      item.textContent = opt.text;
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
-        select.value = opt.value;
-        trigger.textContent = opt.text;
-        menu.querySelectorAll('.qb-custom-option').forEach((o) => o.classList.remove('selected'));
-        item.classList.add('selected');
-        wrapper.classList.remove('open');
-
-        // Reset các bước phía sau khi đổi bước hiện tại
-        for (let j = index + 1; j < qbSelects.length; j++) {
-          qbSelects[j].value = '';
-          const nextTrig = qbWrappers[j].querySelector('.qb-custom-trigger');
-          if (nextTrig) nextTrig.textContent = qbSelects[j].options[0]?.text || '';
-          qbWrappers[j].querySelectorAll('.qb-custom-option').forEach((o) => o.classList.remove('selected'));
-        }
-        syncQuickBookingOrder();
-      });
-      menu.appendChild(item);
+    qbDate.addEventListener('change',()=>{
+      reset(qbShowtime,'3. Chọn Suất');
+      available.filter(s=>String(s.movie)===qbMovie.value&&s.day===qbDate.value).forEach(s=>qbShowtime.add(new Option(s.time+' - '+(s.format||'2D')+' - '+s.room,s.id)));
+      sync();
     });
-    wrapper.appendChild(menu);
-
-    trigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (wrapper.classList.contains('is-disabled')) return;
-      const wasOpen = wrapper.classList.contains('open');
-      document.querySelectorAll('.qb-custom-select.open').forEach((w) => w.classList.remove('open'));
-      if (!wasOpen) wrapper.classList.add('open');
-    });
-
-    qbWrappers.push(wrapper);
-  });
-
-  syncQuickBookingOrder();
-
-  document.addEventListener('click', () => {
-    document.querySelectorAll('.qb-custom-select.open').forEach((w) => w.classList.remove('open'));
-  });
-
-  const qbMovie = document.getElementById('qbMovie');
-  if (qbSubmitBtn) {
-    qbSubmitBtn.addEventListener('click', () => {
-      if (qbMovie && qbMovie.value) {
-        const base = qbSubmitBtn.dataset.detailBase || '/movie/detail/';
-        window.location.href = `${base}${qbMovie.value}`;
-      } else {
-        const nowShowing = document.getElementById('now-showing');
-        if (nowShowing) nowShowing.scrollIntoView({ behavior: 'smooth' });
-      }
-    });
-  }
-
-  if (slides.length > 1) {
-    setInterval(() => goToSlide(currentSlide + 1), 6000);
+    qbShowtime.addEventListener('change',sync);
+    qbSubmitBtn.addEventListener('click',()=>{if(qbShowtime.value)window.location.href=qbSubmitBtn.dataset.detailBase+qbMovie.value+'?showtime='+encodeURIComponent(qbShowtime.value)+'#scheduleSection';});
+    sync();
   }
 
   // Movie Carousels (4 items/page + See More)
@@ -394,8 +311,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const alertText = document.getElementById('bookingAlertText');
 
     let selectedSeats = [];
-    let holdInterval = null;
-    let holdSeconds = 300;
+    let currentSeatMap = new Map();
+    let seatReady = false;
+    let seatRequest = 0;
 
     function showBookingAlert(msg) {
       if (alertModal && alertText) {
@@ -428,18 +346,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return getTicketQuota().total;
     }
 
-    function applyCinemaPricing(cinemaId, cinemaName) {
-      const isHanoi = cinemaId === 6 || (cinemaName || '').toLowerCase().includes('hà nội');
-      bookingForm.querySelectorAll('.ticket-type-card').forEach((card) => {
-        const price = parseInt(isHanoi ? card.dataset.priceHanoi : card.dataset.priceDefault, 10) || 0;
-        card.dataset.price = String(price);
-        const priceEl = card.querySelector('.tt-price');
-        if (priceEl) {
-          priceEl.textContent = price.toLocaleString('en-US') + ' VNĐ';
-        }
-      });
-    }
-
     function updateBookingSummary() {
       const ticketQty = getTotalTicketQty();
       let totalMoney = 0;
@@ -467,173 +373,147 @@ document.addEventListener('DOMContentLoaded', () => {
         stickySeatsLine.textContent = seatTxt + comboTxt;
       }
       if (stickyTotalDisplay) stickyTotalDisplay.textContent = formatVnd(totalMoney);
+      const quota = getTicketQuota();
+      const selectedCoupleCount = selectedSeats.filter(code => currentSeatMap.get(code)?.kind === 'couple').length;
       if (stickyBookBtn) {
-        stickyBookBtn.disabled = !(ticketQty > 0 && selectedSeats.length === ticketQty);
+        stickyBookBtn.disabled = !(seatReady && ticketQty > 0 && selectedSeats.length === ticketQty &&
+          selectedCoupleCount === quota.couple && selectedSeats.length - selectedCoupleCount === quota.single);
       }
+      // A room without couple seats must never allow buying couple tickets.
+      const available = {single: 0, couple: 0};
+      for (const seat of currentSeatMap.values()) if (!seat.booked) available[seat.kind]++;
+      bookingForm.querySelectorAll('.ticket-type-card').forEach(card => {
+        const kind = card.dataset.seatKind === 'couple' ? 'couple' : 'single';
+        const qty = Number(card.querySelector('.ticket-qty')?.value || 0);
+        const plus = card.querySelector('.qty-btn.plus');
+        const minus = card.querySelector('.qty-btn.minus');
+        if (plus) plus.disabled = !seatReady || quota[kind] >= available[kind] || qty >= 10;
+        if (minus) minus.disabled = qty <= 0;
+        card.classList.toggle('seat-type-unavailable', seatReady && available[kind] === 0);
+      });
     }
 
-    function startHoldTimer() {
-      if (holdInterval) clearInterval(holdInterval);
-      holdSeconds = 300;
-      const tick = () => {
-        if (holdTimerDisplay) {
-          const m = String(Math.floor(holdSeconds / 60)).padStart(2, '0');
-          const s = String(holdSeconds % 60).padStart(2, '0');
-          holdTimerDisplay.textContent = `${m}:${s}`;
-        }
-        if (holdSeconds <= 0) {
-          clearInterval(holdInterval);
-          showBookingAlert('Hết thời gian giữ vé 05:00. Vui lòng chọn lại suất chiếu!');
-          selectedSeats = [];
-          bookingForm.querySelectorAll('.seat-btn.selected').forEach((b) => b.classList.remove('selected'));
-          updateBookingSummary();
-        }
-        holdSeconds--;
-      };
-      tick();
-      holdInterval = setInterval(tick, 1000);
-    }
-
-    // Render sơ đồ ghế chuẩn Cinestar (15 hàng A-O, 23 cột, ghế đôi hàng O, khung vùng ghế đẹp F-J)
+    // The server returns only the seats that exist in the chosen room.
     const seatMapGrid = document.getElementById('seatMapGrid');
-    const isCoupleCode = (code) => /^O\d+$/i.test(code) || code.includes('-');
+    const isCoupleCode = code => currentSeatMap.get(code)?.kind === 'couple';
 
-    function renderRoomLayout(layoutType, cinemaId, bookedSet) {
+    function contiguous(positions) {
+      const sorted = positions.filter(n => Number.isInteger(n)).sort((a,b) => a-b);
+      return sorted.every((n,i) => i === 0 || n === sorted[i-1]+1);
+    }
+
+    function seatMapMessage(message) {
       if (!seatMapGrid) return;
-      seatMapGrid.innerHTML = '';
+      seatMapGrid.replaceChildren();
+      seatMapGrid.style.gridTemplateColumns = 'minmax(0, 1fr)';
+      const p = document.createElement('p');
+      p.className = 'seat-map-message';
+      p.textContent = message;
+      seatMapGrid.append(p);
+    }
 
-      const pad = (n) => String(n).padStart(2, '0');
-      const rowNames = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
+    function renderRoomLayout(seats) {
+      if (!seatMapGrid) return;
+      seatMapGrid.replaceChildren();
+      const byRow = new Map();
+      for (const seat of seats) {
+        if (!byRow.has(seat.row)) byRow.set(seat.row, []);
+        byRow.get(seat.row).push(seat);
+      }
+      const rows = [...byRow.entries()].sort((a,b) => a[0].localeCompare(b[0], 'vi', {numeric:true}));
+      const widthOf = seat => seat.kind === 'couple' ? 2 : 1;
+      // Center rows; holes in numeric seat sequences show as gaps, never fake seats.
+      const layouts = rows.map(([row, items]) => {
+        items.sort((a,b) => (b.position ?? -1) - (a.position ?? -1) || b.code.localeCompare(a.code, 'vi', {numeric:true}));
+        let units = 0, previous = null;
+        const slots = items.map(seat => {
+          const gap = previous!==null && seat.position!==null ? previous-seat.position-1 : 0;
+          if (gap>0 && gap<=22) units+=gap;
+          const col = units;
+          units+=widthOf(seat);
+          previous=seat.position;
+          return {seat, col};
+        });
+        return {row, slots, units};
+      });
+      const maxUnits = Math.max(1,...layouts.map(row => row.units));
+      const cell = Math.max(34, Math.min(88, Math.max(...seats.map(x=>x.code.length*6+10))));
+      seatMapGrid.style.gridTemplateColumns = `28px repeat(${maxUnits}, ${cell}px)`;
 
-      const areColsContiguous = (cols) => {
-        if (cols.length <= 1) return true;
-        const sorted = [...cols].sort((a, b) => a - b);
-        for (let i = 1; i < sorted.length; i++) {
-          if (sorted[i] !== sorted[i - 1] + 1) return false;
-        }
-        return true;
-      };
-
-      function createSeatButton(code, gridRow, gridCol, colSpan = 1, isCouple = false) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'seat-btn' + (isCouple ? ' couple' : '');
-        btn.dataset.seat = code;
-        btn.dataset.row = String(gridRow);
-        btn.dataset.col = String(gridCol);
-        btn.textContent = code;
-        btn.style.gridRow = String(gridRow);
-        btn.style.gridColumn = colSpan > 1 ? `${gridCol} / span ${colSpan}` : String(gridCol);
-
-        if (bookedSet.has(code.toUpperCase())) {
-          btn.classList.add('booked');
-          btn.disabled = true;
-        }
-
-        btn.addEventListener('click', () => {
-          if (btn.disabled) return;
-          const quota = getTicketQuota();
-          if (quota.total <= 0) {
-            showBookingAlert('Bạn chưa chọn số lượng vé ở Bước 2 (CHỌN LOẠI VÉ)!');
-            return;
-          }
-          const isCoupleSeat = btn.classList.contains('couple');
-          if (isCoupleSeat && quota.couple <= 0) {
-            showBookingAlert('Bạn không có mua vé ĐÔI ở Bước 2! Vui lòng chọn vé ĐÔI hoặc chọn ghế ĐƠN.');
-            return;
-          }
-          if (!isCoupleSeat && quota.single <= 0) {
-            showBookingAlert('Bạn chỉ mua vé ĐÔI ở Bước 2! Vui lòng chọn ghế ĐÔI ở hàng O hoặc thêm vé ĐƠN.');
-            return;
-          }
-
-          const sameRowSelectedCols = !isCoupleSeat
-            ? Array.from(seatMapGrid.querySelectorAll(`.seat-btn.selected:not(.couple)[data-row="${gridRow}"]`))
-                .map((el) => parseInt(el.dataset.col, 10))
-            : [];
-
-          if (btn.classList.contains('selected')) {
-            if (!isCoupleSeat) {
-              const remainingCols = sameRowSelectedCols.filter((c) => c !== gridCol);
-              if (!areColsContiguous(remainingCols)) {
-                showBookingAlert('Chỉ được chọn các ghế đơn liền nhau! Vui lòng bỏ chọn từ ghế ngoài cùng.');
+      layouts.forEach(({row, slots, units}, index) => {
+        const gridRow=index+1;
+        const label = document.createElement('span');
+        label.className='seat-row-label';
+        label.textContent=row;
+        label.style.gridRow=String(gridRow);
+        label.style.gridColumn='1';
+        seatMapGrid.append(label);
+        const offset=Math.floor((maxUnits-units)/2);
+        slots.forEach(({seat,col}) => {
+          const code=seat.code, isCouple=seat.kind==='couple';
+          const btn=document.createElement('button');
+          btn.type='button';
+          btn.className='seat-btn'+(isCouple?' couple':'')+(seat.booked?' booked':'');
+          btn.dataset.seat=code;
+          btn.dataset.row=row;
+          btn.dataset.position=seat.position===null?'':String(seat.position);
+          btn.textContent=code;
+          btn.style.gridRow=String(gridRow);
+          btn.style.gridColumn=`${2+offset+col} / span ${widthOf(seat)}`;
+          btn.style.width='100%';
+          btn.disabled=seat.booked;
+          btn.setAttribute('aria-pressed','false');
+          btn.title=code+(isCouple?' – Ghế đôi':' – Ghế đơn')+(seat.booked?' – Không còn trống':'');
+          btn.addEventListener('click',()=>{
+            if (!seatReady || btn.disabled) return;
+            const quota=getTicketQuota();
+            const selected=btn.classList.contains('selected');
+            const sameRow=selectedSeats.filter(c=>{
+              const x=currentSeatMap.get(c);
+              return x?.kind==='single' && x.row===row && x.position!==null;
+            });
+            const positions=sameRow.map(c=>currentSeatMap.get(c).position);
+            if (selected) {
+              if (!isCouple && seat.position!==null && !contiguous(sameRow.filter(c=>c!==code).map(c=>currentSeatMap.get(c).position))) {
+                showBookingAlert('Vui lòng bỏ chọn từ ghế ngoài cùng để giữ các ghế đơn liền nhau.');
                 return;
               }
+              selectedSeats=selectedSeats.filter(c=>c!==code);
+              btn.classList.remove('selected');
+              btn.setAttribute('aria-pressed','false');
+            } else {
+              const coupleCount=selectedSeats.filter(isCoupleCode).length;
+              const singleCount=selectedSeats.length-coupleCount;
+              if (isCouple ? coupleCount>=quota.couple : singleCount>=quota.single) {
+                showBookingAlert(isCouple?'Vui lòng chọn thêm vé ĐÔI trước khi chọn ghế.':'Vui lòng chọn thêm vé ĐƠN trước khi chọn ghế.');
+                return;
+              }
+              if (!isCouple && seat.position!==null && !contiguous([...positions,seat.position])) {
+                showBookingAlert('Chỉ được chọn các ghế đơn liền nhau trên cùng hàng.');
+                return;
+              }
+              selectedSeats.push(code);
+              btn.classList.add('selected');
+              btn.setAttribute('aria-pressed','true');
             }
-            btn.classList.remove('selected');
-            selectedSeats = selectedSeats.filter((s) => s !== code);
-          } else {
-            const selectedCoupleCount = selectedSeats.filter(isCoupleCode).length;
-            const selectedSingleCount = selectedSeats.length - selectedCoupleCount;
-            if (isCoupleSeat && selectedCoupleCount >= quota.couple) {
-              showBookingAlert(`Bạn đã chọn đủ ${quota.couple} ghế ĐÔI!`);
-              return;
-            }
-            if (!isCoupleSeat && selectedSingleCount >= quota.single) {
-              showBookingAlert(`Bạn đã chọn đủ ${quota.single} ghế ĐƠN!`);
-              return;
-            }
-            if (!isCoupleSeat && sameRowSelectedCols.length > 0 && !areColsContiguous([...sameRowSelectedCols, gridCol])) {
-              showBookingAlert('Chỉ được chọn các ghế đơn liền nhau, không được chọn cách ghế!');
-              return;
-            }
-            btn.classList.add('selected');
-            selectedSeats.push(code);
-          }
-          updateBookingSummary();
+            updateBookingSummary();
+          });
+          seatMapGrid.append(btn);
         });
-
-        seatMapGrid.appendChild(btn);
-      }
-
-      rowNames.forEach((rowLabel, rIdx) => {
-        const gridRow = rIdx + 1;
-
-        const labelEl = document.createElement('span');
-        labelEl.className = 'seat-row-label' + (rowLabel === 'O' ? ' couple-row-label' : '');
-        labelEl.textContent = rowLabel;
-        labelEl.style.gridRow = String(gridRow);
-        labelEl.style.gridColumn = '1';
-        seatMapGrid.appendChild(labelEl);
-
-        if (rIdx <= 5) {
-          // Hàng A-F: 20 -> 01 (cột 5..24)
-          for (let num = 20; num >= 1; num--) {
-            createSeatButton(`${rowLabel}${pad(num)}`, gridRow, 5 + (20 - num));
-          }
-        } else if (rIdx <= 9) {
-          // Hàng G-J: 22, 21 (cột 2,3) + lối đi (cột 4) + 20..01 (cột 5..24)
-          createSeatButton(`${rowLabel}22`, gridRow, 2);
-          createSeatButton(`${rowLabel}21`, gridRow, 3);
-          for (let num = 20; num >= 1; num--) {
-            createSeatButton(`${rowLabel}${pad(num)}`, gridRow, 5 + (20 - num));
-          }
-        } else if (rowLabel === 'K') {
-          // Hàng K: 22..15 (cột 2..9) + lối đi (cột 10) + 14..01 (cột 11..24)
-          for (let num = 22; num >= 15; num--) {
-            createSeatButton(`K${pad(num)}`, gridRow, 2 + (22 - num));
-          }
-          for (let num = 14; num >= 1; num--) {
-            createSeatButton(`K${pad(num)}`, gridRow, 11 + (14 - num));
-          }
-        } else if (rIdx <= 13) {
-          // Hàng L-N: 14..01 (cột 11..24)
-          for (let num = 14; num >= 1; num--) {
-            createSeatButton(`${rowLabel}${pad(num)}`, gridRow, 11 + (14 - num));
-          }
-        } else if (rowLabel === 'O') {
-          // Hàng O (Ghế Đôi): O07..O01 (7 ghế đôi, mỗi ghế chiếm 2 cột từ cột 10..23)
-          for (let num = 7; num >= 1; num--) {
-            const startCol = 10 + (7 - num) * 2;
-            createSeatButton(`O${pad(num)}`, gridRow, startCol, 2, true);
-          }
-        }
       });
+    }
 
-      // Khung viền đỏ vùng ghế trung tâm (F16..J08)
-      const sweetFrame = document.createElement('div');
-      sweetFrame.className = 'seat-sweetspot-frame';
-      seatMapGrid.appendChild(sweetFrame);
+    function removeExcessSeats() {
+      const quota=getTicketQuota();
+      for(const kind of ['single','couple']){
+        const matching=selectedSeats.filter(c=>currentSeatMap.get(c)?.kind===kind);
+        while(matching.length>quota[kind]){
+          const removed=matching.pop();
+          selectedSeats=selectedSeats.filter(c=>c!==removed);
+          const btn=[...seatMapGrid.querySelectorAll('.seat-btn')].find(el=>el.dataset.seat===removed);
+          if(btn){btn.classList.remove('selected');btn.setAttribute('aria-pressed','false');}
+        }
+      }
     }
 
     // Chọn suất chiếu
@@ -644,7 +524,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const stId = pill.dataset.showtimeId;
         const cinemaId = parseInt(pill.dataset.cinemaId || '1', 10);
-        const roomLayout = pill.dataset.roomLayout || 'cinestar-hall';
         const cName = pill.dataset.cinemaName;
         const rName = pill.dataset.roomName || 'Rạp 01';
         const dText = pill.dataset.dateText;
@@ -654,26 +533,63 @@ document.addEventListener('DOMContentLoaded', () => {
         if (stickyMeta) stickyMeta.textContent = `${cName} • ${rName} • ${tText} (${dText})`;
         if (seatMapHeading) seatMapHeading.textContent = `CHỌN GHẾ - ${rName.toUpperCase()}`;
 
-        selectedSeats = [];
-        bookingForm.style.display = 'block';
-        applyCinemaPricing(cinemaId, cName);
-        renderRoomLayout(roomLayout, cinemaId, new Set());
-        startHoldTimer();
+        const request=++seatRequest;
+        selectedSeats=[];
+        currentSeatMap=new Map();
+        seatReady=false;
+        if(holdTimerDisplay) holdTimerDisplay.textContent='5 phút';
+        bookingForm.querySelectorAll('.ticket-qty').forEach(input=>{input.value='0';});
+        bookingForm.style.display='block';
+        bookingForm.querySelectorAll('.ticket-type-card').forEach(card=>{card.dataset.price='0';card.querySelector('.tt-price').textContent='Đang tải giá...';});
+        seatMapMessage('Đang tải sơ đồ ghế của phòng chiếu...');
         updateBookingSummary();
 
-        // Tải danh sách ghế đã đặt từ server
-        const apiBase = window.CINEX_BOOKING_CONFIG?.showtimeApiBase || '/booking/showtimeData/';
+        const apiBase=window.CINEX_BOOKING_CONFIG?.showtimeApiBase || '/booking/showtimeData/';
         try {
-          const res = await fetch(apiBase + stId);
-          const data = await res.json();
-          const booked = new Set((data.bookedSeats || []).map((s) => s.toUpperCase()));
-          renderRoomLayout(roomLayout, cinemaId, booked);
+          const res=await fetch(apiBase+encodeURIComponent(stId),{cache:'no-store'});
+          const data=await res.json();
+          if(request!==seatRequest) return;
+          if(!res.ok || data.error || !Array.isArray(data.seats) || !data.seats.length){
+            throw new Error(data.error||'Không có dữ liệu ghế. Kiểm tra phòng chiếu hoặc bản nâng cấp backend.');
+          }
+          if(!data.prices || Object.values(data.prices).some(v=>!Number.isFinite(Number(v)))) throw new Error('Không tải được bảng giá vé.');
+          bookingForm.querySelectorAll('.ticket-type-card').forEach(card=>{
+            const price=Number(data.prices[card.dataset.ticketKey]);
+            if(!Number.isFinite(price)) throw new Error('Thiếu giá vé.');
+            card.dataset.price=String(price);
+            card.querySelector('.tt-price').textContent=price.toLocaleString('vi-VN')+' VNĐ';
+          });
+          for(const seat of data.seats) {
+            if(typeof seat.code!=='string' || !seat.code || currentSeatMap.has(seat.code)) continue;
+            currentSeatMap.set(seat.code,{
+              code:seat.code,kind:seat.kind==='couple'?'couple':'single',
+              row:String(seat.row||'Khác'),
+              position:Number.isInteger(seat.position)?seat.position:null,
+              booked:Boolean(seat.booked)
+            });
+          }
+          if (!currentSeatMap.size) throw new Error('Phòng chiếu chưa có ghế hợp lệ.');
+          renderRoomLayout([...currentSeatMap.values()]);
+          seatReady=true;
+          if(seatMapHeading) seatMapHeading.textContent=`CHỌN GHẾ - ${rName.toUpperCase()} (${currentSeatMap.size} GHẾ)`;
+          updateBookingSummary();
         } catch (err) {
-          console.error('Không tải được ghế đã đặt:', err);
+          if(request!==seatRequest) return;
+          seatReady=false;
+          currentSeatMap=new Map();
+          seatMapMessage(err.message||'Không tải được sơ đồ ghế. Vui lòng chọn lại suất chiếu.');
+          updateBookingSummary();
         }
 
         document.getElementById('stepTicketTypes')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
+    });
+
+    bookingForm.addEventListener('submit', event => {
+      if (!seatReady || stickyBookBtn?.disabled) {
+        event.preventDefault();
+        showBookingAlert('Vui lòng chọn suất chiếu, số lượng vé và đủ ghế phù hợp.');
+      }
     });
 
     // Bộ đếm số lượng vé & bắp nước
@@ -687,21 +603,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const cur = parseInt(input.value || '0', 10);
         if (cur > 0) {
           input.value = cur - 1;
-          if (input.classList.contains('ticket-qty')) {
-            const maxSeats = getTotalTicketQty();
-            while (selectedSeats.length > maxSeats) {
-              const removed = selectedSeats.pop();
-              const btn = bookingForm.querySelector(`.seat-btn[data-seat="${removed}"]`);
-              if (btn) btn.classList.remove('selected');
-            }
-          }
+          if (input.classList.contains('ticket-qty')) removeExcessSeats();
           updateBookingSummary();
         }
       });
 
       plus.addEventListener('click', () => {
         const cur = parseInt(input.value || '0', 10);
-        if (cur < 10) {
+        if (cur < 10 && !plus.disabled && (!input.classList.contains('ticket-qty') || seatReady)) {
           input.value = cur + 1;
           updateBookingSummary();
         }
@@ -709,61 +618,68 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // ==================== CHECKOUT TIMER & PROMO CODE ====================
-  const checkoutTimer = document.getElementById('checkoutTimer');
-  if (checkoutTimer) {
-    let rem = parseInt(checkoutTimer.dataset.seconds || '300', 10);
-    const cd = setInterval(() => {
-      if (rem <= 0) {
-        clearInterval(cd);
-        checkoutTimer.textContent = '00:00';
-        return;
-      }
-      rem--;
-      const m = String(Math.floor(rem / 60)).padStart(2, '0');
-      const s = String(rem % 60).padStart(2, '0');
-      checkoutTimer.textContent = `${m}:${s}`;
-    }, 1000);
-  }
-
-  const applyPromoBtn = document.getElementById('applyPromoBtn');
-  if (applyPromoBtn) {
-    applyPromoBtn.addEventListener('click', async () => {
-      const code = (document.getElementById('promoCodeInput')?.value || '').trim();
-      const feedback = document.getElementById('promoFeedback');
-      const subEl = document.getElementById('csSubtotal');
-      const discEl = document.getElementById('csDiscount');
-      const grandEl = document.getElementById('csGrandTotal');
-      if (!code || !subEl || !discEl || !grandEl) return;
-
-      const baseUrl = window.CINEX_CHECKOUT_CONFIG?.applyPromoUrl || '/booking/applyPromo';
-      try {
-        const res = await fetch(`${baseUrl}?code=${encodeURIComponent(code)}`);
-        const data = await res.json();
-        const subtotal = parseFloat(subEl.dataset.amount || '0');
-
-        if (data.valid) {
-          const disc = Math.round(subtotal * (data.discount_percent / 100));
-          const grand = Math.max(0, subtotal - disc);
-          const discWrap = document.getElementById('csDiscountWrap');
-          if (discWrap) discWrap.style.display = 'flex';
-          discEl.textContent = '-' + disc.toLocaleString('en-US') + 'VND';
-          grandEl.textContent = grand.toLocaleString('en-US') + 'VND';
-          if (feedback) {
-            feedback.style.color = '#4ade80';
-            feedback.textContent = `Áp dụng thành công mã ${data.code} (-${data.discount_percent}%): ${data.title}`;
-          }
-        } else {
-          if (feedback) {
-            feedback.style.color = '#fca5a5';
-            feedback.textContent = data.message || 'Mã giảm giá không hợp lệ.';
-          }
+  // Checkout: QR generated locally, same server quote/amount used during confirm.
+  const timer = document.getElementById('checkoutTimer');
+  const config = window.CINEX_CHECKOUT_CONFIG;
+  if (timer && config) {
+    const form=document.getElementById('checkoutForm'), submit=document.getElementById('ckPaySubmitBtn');
+    const amount=document.getElementById('quotedAmount'), applied=document.getElementById('appliedPromo');
+    const promo=document.getElementById('promoCodeInput'), feedback=document.getElementById('promoFeedback');
+    const money=n=>Number(n).toLocaleString('vi-VN')+' đ';
+    let loading=false, expired=false, request=0, quoteError=false;
+    function syncSubmit() {submit.disabled=expired||loading||quoteError||!document.querySelector('.ck-pay-radio:checked')||!window.QRCode;}
+    function tick(){
+      const rem=Math.max(0,Math.ceil(config.expiresAt-Date.now()/1000));
+      timer.textContent=String(Math.floor(rem/60)).padStart(2,'0')+':'+String(rem%60).padStart(2,'0');
+      expired=rem===0; syncSubmit();
+      if(expired && feedback) feedback.textContent='Đã hết thời gian giữ ghế, vui lòng chọn lại.';
+    }
+    tick(); setInterval(tick,1000);
+    window.renderMomoQR=()=>{
+      const el=document.getElementById('momoQR');
+      document.getElementById('momoAmount').textContent=money(amount.value);
+      if(window.QRCode){el.replaceChildren(); new QRCode(el,{text:'CINEX|SIMULATED_MOMO|ORDER='+config.orderCode+'|AMOUNT='+amount.value+'|CURRENCY=VND',width:180,height:180,correctLevel:QRCode.CorrectLevel.M});}
+      else el.textContent='Không tải được QR, vui lòng thử lại.';
+      syncSubmit();
+    };
+    async function refreshQuote(code) {
+      const seq=++request; loading=true; syncSubmit();
+      try{
+        const response=await fetch(config.applyPromoUrl+'?code='+encodeURIComponent(code),{cache:'no-store'});
+        const data=await response.json(); if(seq!==request)return;
+        if(!data.valid){
+          if(feedback){feedback.textContent=data.message;feedback.style.color='#fca5a5';}
+          // Keep last confirmed quote and restore code visibly, no wrong totals.
+          quoteError=true;return;
         }
-      } catch (err) {
-        console.error(err);
-      }
+        quoteError=false; amount.value=String(data.total); applied.value=data.code;
+        document.getElementById('csGrandTotal').textContent=money(data.total);
+        document.getElementById('csDiscount').textContent='-'+money(data.discount);
+        document.getElementById('csDiscount').parentElement.style.display=data.discount?'flex':'none';
+        if(feedback){feedback.textContent=data.code?'Đã áp dụng '+data.code:'Đã bỏ mã khuyến mãi.';feedback.style.color='#4ade80';}
+        window.renderMomoQR();
+      }catch(e){if(seq===request){quoteError=true;if(feedback)feedback.textContent='Không thể kiểm tra mã. Vui lòng thử lại.';}}
+      finally{if(seq===request){loading=false;syncSubmit();}}
+    }
+    document.getElementById('applyPromoBtn')?.addEventListener('click',()=>refreshQuote(promo.value.trim()));
+    promo?.addEventListener('input',()=>{quoteError=promo.value.trim().toUpperCase()!==applied.value;syncSubmit();});
+    form.addEventListener('submit',e=>{
+      if(expired||loading||quoteError||submit.disabled||!document.querySelector('.ck-pay-radio:checked')){e.preventDefault();return;}
+      document.getElementById('paymentConfirmed').value='1';
+      submit.disabled=true; submit.textContent='ĐANG XÁC NHẬN...';
     });
   }
+
+  document.querySelectorAll('.auth-banner').forEach(banner=>{
+    const slides=Array.from(banner.querySelectorAll('.auth-banner-slide'));
+    const dots=Array.from(banner.querySelectorAll('[data-auth-slide]'));
+    if(!slides.length)return; let idx=0;
+    const show=i=>{idx=(i+slides.length)%slides.length; slides.forEach((el,j)=>el.classList.toggle('active',j===idx));dots.forEach((el,j)=>el.classList.toggle('active',j===idx));};
+    dots.forEach((el,i)=>el.addEventListener('click',()=>show(i)));
+    banner.querySelector('[data-prev]')?.addEventListener('click',()=>show(idx-1));
+    banner.querySelector('[data-next]')?.addEventListener('click',()=>show(idx+1));
+    if(slides.length>1 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>show(idx+1),5000);
+  });
 
   const toast = document.getElementById('flashToast');
   if (toast) {
@@ -772,6 +688,11 @@ document.addEventListener('DOMContentLoaded', () => {
       toast.style.transition = 'opacity 0.4s';
       setTimeout(() => toast.remove(), 400);
     }, 4500);
+  }
+  const quickSelected=new URLSearchParams(window.location.search).get('showtime');
+  if(quickSelected && /^\d+$/.test(quickSelected)){
+    const btn=document.querySelector('.showtime-pill[data-showtime-id="'+quickSelected+'"]');
+    if(btn){const day=btn.closest('.schedule-date-group')?.dataset.dateGroup;Array.from(document.querySelectorAll('.date-tab-btn')).find(x=>x.dataset.date===day)?.click();btn.click();}
   }
 });
 

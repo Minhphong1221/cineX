@@ -88,7 +88,7 @@ class AiController extends Controller
         $vLines = array_map(fn($v) => "- Mã {$v['Code']}: giảm {$v['Discount_value']}% ({$v['title']}, HSD " . date('d/m/Y', strtotime($v['end_date'])) . ')', $vouchers);
 
         $systemContext = "Bạn là Trợ lý AI thân thiện, tự nhiên của rạp chiếu phim CineX Parkcity Hà Nội (Tầng 3 TTTM The LINC, 165 Lê Trọng Tấn, Q. Hà Đông, Hà Nội; gồm 3 phòng: Rạp 01, Rạp 02, Rạp 03).\n"
-            . "Giá vé: Người lớn/HSSV/Người cao tuổi 49.000đ, Thành viên 45.000đ, Ghế Đôi hàng O 108.000đ. Hạng thành viên: C-Friend (5%), C-VIP (10%), C-Diamond (15%). Quy định: giữ ghế 5 phút, ghế đơn phải chọn liền nhau.\n"
+            . "Giá vé người lớn lấy từ suất chiếu, vé đôi bằng 2 lần giá người lớn + 10.000đ; giá thành viên và ưu đãi theo membership_cards. Kiểm tra giá chính xác tại sơ đồ ghế. Chỉ giữ ghế thật trong 5 phút khi chuyển đến thanh toán.\n"
             . "Trả lời ngắn gọn (tối đa 5-7 dòng), tự nhiên bằng tiếng Việt, chỉ dựa trên dữ liệu thật dưới đây, không bịa phim/suất chiếu:\n\n"
             . "PHIM:\n" . implode("\n", $movieLines) . "\n\n"
             . "SUẤT CHIẾU SẮP TỚI:\n" . implode("\n", $stLines) . "\n\n"
@@ -186,16 +186,16 @@ class AiController extends Controller
         $upcomingShowtimes = $db->query(
             "SELECT m.Movie_ID AS id, m.Title AS title, m.Poster AS image, m.Duration AS duration,
                     m.Age_rating AS age_rating, m.Status AS status,
-                    DATE(s.Start_time) AS d, TIME_FORMAT(s.Start_time, '%H:%i') AS t, r.Name AS room_name
+                    DATE(s.Start_time) AS d, TIME_FORMAT(s.Start_time, '%H:%i') AS t, r.Name AS room_name, s.Ticket_price AS adult_price
              FROM showtimes s
              INNER JOIN movies m ON s.Movie_ID = m.Movie_ID
              INNER JOIN rooms r ON s.Room_ID = r.Room_ID
-             WHERE s.Start_time >= NOW() AND s.Status = 'scheduled' AND m.Status = 'now_showing'
+             WHERE s.Start_time >= NOW() AND s.Status = 'scheduled' AND m.Status = 'now_showing' AND r.Status=1
                AND (m.End_date IS NULL OR m.End_date >= CURDATE())
              ORDER BY s.Start_time ASC LIMIT 40"
         )->fetchAll();
 
-        $products = $db->query("SELECT Name, Price, Category, Description FROM products WHERE Status = 1 ORDER BY Category ASC, Price ASC LIMIT 15")->fetchAll();
+        $products = $db->query("SELECT Name, Price, Category, Description FROM products WHERE Status = 1 AND Stock>0 ORDER BY Category ASC, Price ASC LIMIT 15")->fetchAll();
         $vouchers = $db->query(
             "SELECT Code, COALESCE(Title, Code) AS title, Discount_type, Discount_value, DATE(End_date) AS end_date
              FROM vouchers WHERE Status = 1 AND Start_date <= NOW() AND End_date >= NOW()
@@ -329,7 +329,7 @@ class AiController extends Controller
                 $nowShowing = array_values(array_filter($allMovies, fn($m) => $m['status'] === 'now_showing'));
                 $cards = array_map(fn($m) => $this->toMovieCard($m), array_slice($nowShowing, 0, 3));
                 $this->respond(
-                    "Đi xem phim cùng người yêu thì cực hợp chọn **Ghế Đôi hàng O** (chỉ **108,000đ/2 người** — riêng tư, thoải mái) kèm **1 Combo Bắp Nước** nhé!\nDưới đây là các phim đang chiếu hot nhất tại CineX Parkcity Hà Nội:",
+                    "Đi xem phim cùng người yêu thì cực hợp chọn **Ghế đôi (2 người)** nếu phòng có loại ghế này kèm **1 Combo Bắp Nước** nhé!\nDưới đây là các phim đang chiếu hot nhất tại CineX Parkcity Hà Nội:",
                     $cards,
                     ['Đi 2 người hết bao nhiêu?', 'Combo bắp nước', 'Mã giảm giá']
                 );
@@ -339,34 +339,18 @@ class AiController extends Controller
             if (preg_match('/(\d+)\s*(ve|nguoi|ban)/', $q, $qm)) {
                 $qty = max(1, min(10, (int)$qm[1]));
             }
-            $singleTotal = $qty * 49000;
-            $memberTotal = $qty * 45000;
-            $coupleTotal = (int)ceil($qty / 2) * 108000;
-            $cheapestCombo = null;
-            foreach ($products as $p) {
-                if (str_contains(mb_strtoupper($p['Category'] ?? '', 'UTF-8'), 'COMBO')) {
-                    $cheapestCombo = $p;
-                    break;
-                }
-            }
-            $lines = [
-                "Mình tính nhanh chi phí dự kiến cho **{$qty} người** tại **CineX Parkcity Hà Nội**:",
-                "• **{$qty} vé Ghế Thường**: **" . number_format($singleTotal, 0, ',', '.') . "đ** (chỉ **" . number_format($memberTotal, 0, ',', '.') . "đ** với giá thành viên)",
-            ];
-            if ($qty % 2 === 0) {
-                $lines[] = "• **" . ($qty / 2) . " vé Ghế Đôi hàng O**: **" . number_format($coupleTotal, 0, ',', '.') . "đ**";
-            }
-            if ($cheapestCombo) {
-                $withCombo = $singleTotal + (float)$cheapestCombo['Price'];
-                $lines[] = "• Nếu thêm **1 {$cheapestCombo['Name']}** (" . number_format((float)$cheapestCombo['Price'], 0, ',', '.') . "đ) → tổng khoảng **" . number_format($withCombo, 0, ',', '.') . "đ** (chưa trừ mã giảm giá / hạng thành viên).";
-            }
+            if (!$upcomingShowtimes) $this->respond('Hiện chưa có suất mở bán. Bạn có thể xem lịch chiếu trên trang chi tiết phim.');
+            $prices=array_map(fn($v)=>(int)$v['adult_price'],$upcomingShowtimes);
+            $min=min($prices);$max=max($prices);
+            $range=number_format($min*$qty,0,',','.').'đ – '.number_format($max*$qty,0,',','.').'đ';
+            $lines=["Chi phí dự kiến cho **{$qty} người** theo các suất sắp chiếu (chưa giảm giá):","• Vé người lớn: **{$range}**.","• Vé đôi: 2 lần giá vé người lớn của suất + 10.000đ, nếu phòng có ghế đôi.","Giá chính xác được hiển thị khi chọn suất, hạng thành viên và bắp nước."];
             $this->respond(implode("\n", $lines), [], ['Mã giảm giá', 'Phim đang chiếu', 'Combo bắp nước']);
         }
 
         // 4. Khuyến mãi / Mã giảm giá
         if ($this->containsAny($q, ['khuyen mai', 'giam gia', 'voucher', 'uu dai', 'ma giam', 'promo', 'code'])) {
             if (empty($vouchers)) {
-                $reply = "Hiện rạp chưa mở mã voucher công khai mới, nhưng nếu bạn đăng nhập thành viên CineX thì vẫn được tự động giảm **5% – 15%** theo hạng thành viên đấy!";
+                $reply = "Hiện rạp chưa mở mã voucher công khai mới, nhưng nếu bạn đăng nhập thành viên CineX thì vẫn được tự động giảm theo hạng thành viên hiện hành đấy!";
             } else {
                 $lines = ["Mình tìm thấy **" . count($vouchers) . " mã ưu đãi** đang dùng được ngay nè:"];
                 foreach ($vouchers as $v) {
@@ -400,15 +384,15 @@ class AiController extends Controller
         if ($this->containsAny($q, ['gia ve', 'bao nhieu', 'ghe doi', 'ghe thuong', 'thanh vien', 'hang', 'c-friend', 'c-vip', 'c-diamond'])) {
             $lines = [
                 "Bảng giá vé tại **CineX Parkcity Hà Nội** rất mềm luôn:",
-                "• Người lớn / HSSV-U22-GV / Người cao tuổi (Ghế đơn): **49,000đ**",
-                "• Giá vé Thành viên (Ghế đơn): **45,000đ**",
-                "• Ghế Đôi hàng O (2 người): **108,000đ**",
+                "• Người lớn / HSSV-U22-GV / Người cao tuổi (Ghế đơn): theo suất chiếu",
+                "• Giá vé Thành viên (Ghế đơn): theo hạng thành viên",
+                "• Ghế đôi (2 người): 2 lần giá người lớn + 10.000đ",
                 "",
-                "**Ưu đãi Hạng thành viên:** C-Friend (**-5%**), C-VIP (**-10%** từ 2 triệu), C-Diamond (**-15%** từ 10 triệu).",
+                "**Ưu đãi hạng thành viên:** xem bảng Membership hiện hành, ưu đãi tự động theo tổng chi tiêu đã thanh toán.",
             ];
             if (!empty($_SESSION['user'])) {
                 $u = $_SESSION['user'];
-                $lines[] = "Tài khoản của bạn đang là hạng **{$u['tier_name']}** (được giảm **{$u['discount_percent']}%**).";
+                $lines[] = "Tài khoản của bạn đang là hạng **{$u['tier_name']}** (được giảm **{$u['discount_percent']}% vé**).";
             }
             $this->respond(implode("\n", $lines), [], ['Đi 2 người hết bao nhiêu?', 'Phim đang chiếu', 'Mã giảm giá']);
         }
@@ -419,7 +403,7 @@ class AiController extends Controller
             $cName = $cinema['Name'] ?? 'CineX Parkcity Hà Nội';
             $cAddr = $cinema['Address'] ?? 'Tầng 3, TTTM The LINC, Khu đô thị ParkCity Hanoi, 165 Lê Trọng Tấn, Q. Hà Đông, Hà Nội';
             $this->respond(
-                "**{$cName}** tọa lạc tại:\n• {$cAddr}\n• Gồm **3 phòng chiếu** hiện đại (**Rạp 01, Rạp 02, Rạp 03**) với ghế thường A–N và ghế đôi hàng O.\n• Khi đặt vé online, hệ thống giữ ghế trong **05:00 phút** và ghế đơn trên cùng hàng cần chọn **liền nhau** bạn nhé!",
+                "**{$cName}** tọa lạc tại:\n• {$cAddr}\n• Sơ đồ ghế và ghế đôi phụ thuộc vào phòng chiếu được chọn.\n• Khi đặt vé online, hệ thống giữ ghế trong **05:00 phút** và ghế đơn trên cùng hàng cần chọn **liền nhau** bạn nhé!",
                 [],
                 ['Phim đang chiếu', 'Lịch chiếu hôm nay', 'Giá vé & Ghế đôi']
             );

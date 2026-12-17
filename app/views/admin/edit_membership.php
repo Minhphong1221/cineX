@@ -39,8 +39,8 @@
         </div>
 
         <div class="form-group">
-          <label for="mcPoints">Điểm tích lũy yêu cầu</label>
-          <input type="number" id="mcPoints" name="min_points" class="form-control" value="<?= (int)($card['min_points'] ?? 0) ?>" min="0">
+          <label for="mcPoints">Chi tiêu tích lũy yêu cầu (đ)</label>
+          <input type="number" id="mcPoints" name="min_spending" class="form-control" value="<?= (int)($card['min_spending'] ?? 0) ?>" min="0">
         </div>
 
         <div class="form-group">
@@ -65,7 +65,7 @@
           <label for="mcImg">Đổi ảnh thẻ mới (tùy chọn)</label>
           <input type="file" id="mcImg" name="card_image" class="form-control" accept="image/jpeg,image/png,image/webp,image/gif">
           <?php if (!empty($card['card_image'])): ?>
-            <?php $curMcImg = str_starts_with($card['card_image'], 'http') ? $card['card_image'] : BASE_URL . $card['card_image']; ?>
+            <?php $curMcImg = assetUrl($card['card_image']); ?>
             <img src="<?= htmlspecialchars($curMcImg) ?>" alt="" class="admin-thumb" style="width:120px; height:48px; object-fit:cover; margin-top:8px;">
           <?php endif; ?>
         </div>

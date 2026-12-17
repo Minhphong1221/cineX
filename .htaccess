@@ -1,6 +1,8 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteRule ^(?:config|app|core|database|vendor|docs|tests|tools|\.git)(?:/|$) - [F,L,NC]
+    RewriteRule ^(?:\.env|.*\.sql|.*\.md|.*\.log)$ - [F,L,NC]
+    RewriteRule ^public(?:/|$) - [L]
     RewriteRule ^$ public/ [L]
     RewriteRule (.*) public/$1 [L]
 </IfModule>
-
