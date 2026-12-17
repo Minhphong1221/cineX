@@ -25,14 +25,15 @@ class App
         $this->controller = new $this->controller();
 
         if (!empty($url[1])) {
-            if (method_exists($this->controller, $url[1])) {
+            if (method_exists($this->controller, $url[1]) && (new ReflectionMethod($this->controller,$url[1]))->isPublic() && (new ReflectionMethod($this->controller,$url[1]))->getDeclaringClass()->getName()===get_class($this->controller) && !str_starts_with($url[1],'__')) {
                 $this->method = $url[1];
                 unset($url[1]);
-            }
+            } else { http_response_code(404); echo 'Không tìm thấy trang CineX.'; return; }
         }
 
         $this->params = $url ? array_values($url) : [];
 
+        if(!is_callable([$this->controller,$this->method])) {http_response_code(404); echo 'Không tìm thấy trang CineX.'; return;}
         call_user_func_array([$this->controller, $this->method], $this->params);
     }
 

@@ -58,14 +58,14 @@ class Controller
         return $_SESSION['csrf_token'];
     }
 
-    protected function verifyCsrf(?string $token): bool
+    protected function verifyCsrf($token): bool
     {
-        return !empty($token) && !empty($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+        return is_string($token) && !empty($token) && !empty($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
     }
 
     protected function isLoggedIn(): bool
     {
-        return !empty($_SESSION['user']);
+        return SessionGuard::refresh();
     }
 
     protected function requireLogin(string $message = 'Vui lòng đăng nhập để tiếp tục.', ?string $redirectAfterLogin = null): void
