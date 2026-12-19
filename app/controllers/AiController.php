@@ -35,17 +35,32 @@ class AiController extends Controller
     private function toMovieCard(array $m): array
     {
         $meta = $m['genre_name'] . ' • ' . (int)$m['duration'] . "' • " . ($m['age_rating'] ?: 'P');
-        if (($m['status'] ?? '') === 'coming_soon' && !empty($m['release_date'])) {
-            $meta = 'Khởi chiếu: ' . date('d/m/Y', strtotime($m['release_date'])) . ' • ' . ($m['age_rating'] ?: 'P');
+        if (($m['status'] ?? '') === 'coming_soon') {
+            $meta = (!empty($m['release_date']) ? 'Khởi chiếu: ' . date('d/m/Y', strtotime($m['release_date'])) : 'Sắp ra mắt')
+                . ' • ' . ($m['age_rating'] ?: 'P');
         }
         return [
             'id'     => (int)$m['id'],
             'title'  => $m['title'],
-            'image'  => $m['image'],
+            // Poster trong DB lưu dạng "/public/images/..." (tương đối so với thư mục dự án),
+            // phải qua assetUrl() để thành URL đầy đủ có BASE_URL, giống các trang khác của site.
+            'image'  => assetUrl($m['image'] ?? ''),
             'meta'   => $meta,
             'status' => $m['status'],
             'url'    => BASE_URL . '/movie/detail/' . (int)$m['id'],
         ];
+    }
+
+    /** Danh sách phim sắp chiếu, xếp theo ngày khởi chiếu gần nhất trước. */
+    private function comingSoonList(array $allMovies): array
+    {
+        $coming = array_values(array_filter($allMovies, fn($m) => $m['status'] === 'coming_soon'));
+        usort($coming, function ($a, $b) {
+            $ra = !empty($a['release_date']) ? $a['release_date'] : '9999-12-31';
+            $rb = !empty($b['release_date']) ? $b['release_date'] : '9999-12-31';
+            return strcmp($ra, $rb) ?: ((int)$a['id'] <=> (int)$b['id']);
+        });
+        return $coming;
     }
 
     private function respond(string $reply, array $cards = [], array $quickReplies = []): void
@@ -218,11 +233,21 @@ class AiController extends Controller
             }
         }
 
+        // Nhận diện yêu cầu xem danh sách "phim sắp chiếu" / "phim đang chiếu"
+        $wantsComing = $this->containsAny($q, ['sap chieu', 'coming soon', 'sap ra mat', 'chua chieu']);
+        $wantsNowShowing = !$wantsComing && $this->containsAny($q, ['dang chieu']);
+
         // Nếu có Gemini API Key -> trả lời bằng Gemini 2.5 Flash thật + vẫn đính kèm thẻ phim nếu khớp!
         $geminiText = $this->tryGeminiReply($message, $allMovies, $upcomingShowtimes, $products, $vouchers);
         if ($geminiText !== null) {
             $cards = $matchedMovie ? [$this->toMovieCard($matchedMovie)] : [];
-            $this->respond($geminiText, $cards, ['Phim đang chiếu', 'Lịch chiếu hôm nay', 'Mã giảm giá', 'Combo bắp nước']);
+            if (!$cards && $wantsComing) {
+                $cards = array_map(fn($m) => $this->toMovieCard($m), array_slice($this->comingSoonList($allMovies), 0, 6));
+            } elseif (!$cards && $wantsNowShowing) {
+                $nowList = array_values(array_filter($allMovies, fn($m) => $m['status'] === 'now_showing'));
+                $cards = array_map(fn($m) => $this->toMovieCard($m), array_slice($nowList, 0, 6));
+            }
+            $this->respond($geminiText, $cards, ['Phim đang chiếu', 'Phim sắp chiếu', 'Lịch chiếu hôm nay', 'Mã giảm giá', 'Combo bắp nước']);
         }
 
         // === BỘ NÃO HỘI THOẠI NỘI BỘ THÔNG MINH (KHÔNG CẦN API KEY) ===
@@ -248,7 +273,7 @@ class AiController extends Controller
             $this->respond(
                 'Không có gì ạ! Chúc bạn có buổi xem phim thật vui tại **CineX Parkcity Hà Nội**. Nếu cần tra thêm suất chiếu hay mã giảm giá cứ nhắn mình ngay nhé!',
                 [],
-                ['Phim đang chiếu', 'Mã giảm giá', 'Combo bắp nước']
+                ['Phim đang chiếu', 'Phim sắp chiếu', 'Mã giảm giá', 'Combo bắp nước']
             );
         }
         if ($this->containsAny($q, ['tam biet', 'bye', 'hen gap lai'])) {
@@ -453,17 +478,41 @@ class AiController extends Controller
             $this->respond(implode("\n", $lines), array_slice($cards, 0, 3), ['Đi 2 người hết bao nhiêu?', 'Combo bắp nước', 'Mã giảm giá']);
         }
 
-        // 9. Phim sắp chiếu
-        if ($this->containsAny($q, ['sap chieu', 'coming soon', 'sap ra mat', 'chua chieu'])) {
-            $coming = array_values(array_filter($allMovies, fn($m) => $m['status'] === 'coming_soon'));
+        // 9a. Phim đang chiếu
+        if ($wantsNowShowing) {
+            $nowList = array_values(array_filter($allMovies, fn($m) => $m['status'] === 'now_showing'));
+            if (empty($nowList)) {
+                $this->respond('Hiện rạp chưa có phim nào đang chiếu. Bạn xem thử các phim sắp chiếu nhé!', [], ['Phim sắp chiếu', 'Mã giảm giá']);
+            }
+            $_SESSION['ai_last_movie_id'] = (int)$nowList[0]['id'];
+            $shown = array_slice($nowList, 0, 6);
+            $cards = array_map(fn($m) => $this->toMovieCard($m), $shown);
+            $more = count($nowList) > count($shown)
+                ? "\nMình hiển thị " . count($shown) . " phim đầu tiên, bạn xem đầy đủ ở mục **Phim đang chiếu** trên trang chủ nhé."
+                : '';
+            $this->respond(
+                "**CineX Parkcity Hà Nội** hiện đang chiếu **" . count($nowList) . " bộ phim**. Bấm vào phim để đặt vé, hoặc hỏi mình *\"Nội dung phim này sao?\"* nhé!" . $more,
+                $cards,
+                ['Nội dung phim này sao?', 'Phim sắp chiếu', 'Lịch chiếu hôm nay', 'Mã giảm giá']
+            );
+        }
+
+        // 9b. Phim sắp chiếu
+        if ($wantsComing) {
+            $coming = $this->comingSoonList($allMovies);
             if (empty($coming)) {
                 $this->respond('Hiện rạp chưa cập nhật thêm phim sắp chiếu mới. Bạn xem thử các phim đang chiếu hot nhé!', [], ['Phim đang chiếu', 'Lịch chiếu hôm nay']);
             }
-            $cards = array_map(fn($m) => $this->toMovieCard($m), array_slice($coming, 0, 4));
+            $_SESSION['ai_last_movie_id'] = (int)$coming[0]['id'];
+            $shown = array_slice($coming, 0, 6);
+            $cards = array_map(fn($m) => $this->toMovieCard($m), $shown);
+            $more = count($coming) > count($shown)
+                ? "\nMình hiển thị " . count($shown) . " phim khởi chiếu sớm nhất, bạn xem đầy đủ ở mục **Phim sắp chiếu** trên trang chủ nhé."
+                : '';
             $this->respond(
-                "Sắp tới tại **CineX** có **" . count($coming) . " bộ phim rất đáng mong chờ** nè (bấm vào từng phim để xem trailer & ngày khởi chiếu nhé):",
+                "Sắp tới tại **CineX** có **" . count($coming) . " bộ phim** rất đáng mong chờ (xếp theo ngày khởi chiếu). Bấm vào từng phim để xem chi tiết & trailer nhé!" . $more,
                 $cards,
-                ['Phim đang chiếu', 'Mã giảm giá']
+                ['Nội dung phim này sao?', 'Phim đang chiếu', 'Mã giảm giá']
             );
         }
 
@@ -472,7 +521,7 @@ class AiController extends Controller
             $this->respond(
                 "Chào bạn! Hôm nay bạn muốn đi xem phim một mình, cùng người yêu hay cả gia đình? Nhắn gu phim bạn thích để mình gợi ý đúng phim hay nhất tại **CineX Parkcity Hà Nội** nhé!",
                 [],
-                ['Tối nay nên xem phim gì?', 'Phim kinh dị', 'Lịch chiếu hôm nay', 'Mã giảm giá']
+                ['Tối nay nên xem phim gì?', 'Phim đang chiếu', 'Phim sắp chiếu', 'Phim kinh dị', 'Lịch chiếu hôm nay', 'Mã giảm giá']
             );
         }
 

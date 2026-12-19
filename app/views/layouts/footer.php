@@ -99,6 +99,7 @@
       </div>
       <div class="ai-quick-replies" id="aiQuickReplies">
         <button type="button" class="ai-chip">Phim đang chiếu</button>
+        <button type="button" class="ai-chip">Phim sắp chiếu</button>
         <button type="button" class="ai-chip">Lịch chiếu hôm nay</button>
         <button type="button" class="ai-chip">Mã giảm giá</button>
         <button type="button" class="ai-chip">Giá vé &amp; Ghế đôi</button>
@@ -125,6 +126,7 @@
       var msgs = document.getElementById('aiChatMessages');
       var apiUrl = "<?= BASE_URL ?>/ai/chat";
       var resetUrl = "<?= BASE_URL ?>/ai/reset";
+      var posterFallback = "<?= BASE_URL ?>/public/images/movie-placeholder.webp";
 
       if (!toggle || !panel || !form || !input || !msgs) return;
 
@@ -173,13 +175,31 @@
               var a = document.createElement('a');
               a.className = 'ai-movie-card';
               a.href = c.url || '#';
-              a.innerHTML =
-                '<img src="' + (c.image || '') + '" alt="">' +
-                '<div class="ai-mc-info">' +
-                  '<strong>' + (c.title || '').replace(/</g, '&lt;') + '</strong>' +
-                  '<small>' + (c.meta || '').replace(/</g, '&lt;') + '</small>' +
-                  '<span class="ai-mc-cta">' + (c.status === 'coming_soon' ? 'Xem chi tiết' : 'Đặt vé ngay') + ' &rarr;</span>' +
-                '</div>';
+
+              // Tạo ảnh bằng DOM (không nối chuỗi HTML) và tự thay ảnh dự phòng nếu poster lỗi
+              var img = document.createElement('img');
+              img.alt = c.title || '';
+              img.loading = 'lazy';
+              img.addEventListener('error', function () {
+                if (img.src !== posterFallback) img.src = posterFallback;
+              });
+              img.src = c.image || posterFallback;
+              a.appendChild(img);
+
+              var info = document.createElement('div');
+              info.className = 'ai-mc-info';
+              var t = document.createElement('strong');
+              t.textContent = c.title || '';
+              var m = document.createElement('small');
+              m.textContent = c.meta || '';
+              var cta = document.createElement('span');
+              cta.className = 'ai-mc-cta';
+              cta.innerHTML = (c.status === 'coming_soon' ? 'Xem chi tiết' : 'Đặt vé ngay') + ' &rarr;';
+              info.appendChild(t);
+              info.appendChild(m);
+              info.appendChild(cta);
+              a.appendChild(info);
+
               list.appendChild(a);
             });
             row.appendChild(list);
@@ -261,6 +281,8 @@
           msgs.innerHTML =
             '<div class="ai-msg bot"><div class="ai-bubble">Mình đã làm mới cuộc trò chuyện rồi! Bạn muốn mình tư vấn phim, tra lịch chiếu hay tính thử tiền vé nào?</div></div>' +
             '<div class="ai-quick-replies" id="aiQuickReplies">' +
+              '<button type="button" class="ai-chip">Phim đang chiếu</button>' +
+              '<button type="button" class="ai-chip">Phim sắp chiếu</button>' +
               '<button type="button" class="ai-chip">Tối nay nên xem phim gì?</button>' +
               '<button type="button" class="ai-chip">Lịch chiếu hôm nay</button>' +
               '<button type="button" class="ai-chip">Đi 2 người hết bao nhiêu?</button>' +
